@@ -6,7 +6,6 @@ import {
   BookOpen,
   Upload,
   Blocks,
-  Gift,
   Settings,
   HelpCircle,
   UserCircle,
@@ -39,7 +38,6 @@ interface ControlPanelSidebarProps {
   onViewChange: (view: ControlPanelView) => void;
   onOpenSettings: () => void;
   onOpenSearch?: () => void;
-  onOpenReferrals?: () => void;
   onUpgrade?: () => void;
   isOverLimit?: boolean;
   userName?: string | null;
@@ -56,7 +54,6 @@ export default function ControlPanelSidebar({
   onViewChange,
   onOpenSettings,
   onOpenSearch,
-  onOpenReferrals,
   onUpgrade,
   isOverLimit,
   userName,
@@ -226,17 +223,6 @@ export default function ControlPanelSidebar({
           <div className="px-1 pb-1" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
             {updateAction}
           </div>
-        )}
-
-        {isSignedIn && onOpenReferrals && (
-          <button
-            onClick={onOpenReferrals}
-            aria-label={t("sidebar.referral")}
-            className={rowButtonClass}
-          >
-            <Gift size={15} className={rowIconClass} />
-            <span className={rowLabelClass}>{t("sidebar.referral")}</span>
-          </button>
         )}
 
         <button
