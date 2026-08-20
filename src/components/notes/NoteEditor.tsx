@@ -67,6 +67,12 @@ import {
 } from "../../utils/transcriptSpeakerState";
 import NoteParticipants from "./NoteParticipants";
 import type { CalendarAttendee } from "../../types/calendar";
+import {
+  rememberNoteViewMode,
+  resolveNoteViewMode,
+  restoreNoteViewMode,
+  type MeetingViewMode,
+} from "../../lib/noteEditorViewMode";
 
 const CHIP_BUTTON_CLASS =
   "inline-flex items-center gap-1.5 text-[11px] px-1.5 py-0.5 rounded-md border border-border/70 dark:border-white/25 text-foreground/50 dark:text-foreground/35 hover:text-foreground/60 hover:border-border/60 hover:bg-foreground/3 dark:hover:text-foreground/40 dark:hover:border-white/10 dark:hover:bg-white/3 transition-all duration-150 cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring/30";
@@ -88,8 +94,6 @@ export interface Enhancement {
   isStale: boolean;
   onChange: (sourceNoteId: number, content: string) => void;
 }
-
-type MeetingViewMode = "raw" | "transcript" | "enhanced";
 
 type SpeakerProfileOption = { id?: number; display_name: string; email: string | null };
 
@@ -224,7 +228,26 @@ export default function NoteEditor({
   onCancelPendingSaves,
 }: NoteEditorProps) {
   const { t } = useTranslation();
-  const [viewMode, setViewMode] = useState<MeetingViewMode>("raw");
+  const [viewMode, setViewMode] = useState<MeetingViewMode>(() =>
+    restoreNoteViewMode(note.id, {
+      hasTranscript: !!note.transcript,
+      hasEnhancement: !!enhancement,
+      isRecording,
+    })
+  );
+  const applyViewMode = useCallback(
+    (mode: MeetingViewMode) => {
+      rememberNoteViewMode(note.id, mode);
+      setViewMode(
+        resolveNoteViewMode(mode, {
+          hasTranscript: !!note.transcript,
+          hasEnhancement: !!enhancement,
+          isRecording,
+        })
+      );
+    },
+    [enhancement, isRecording, note.id, note.transcript]
+  );
   const [chatMode, setChatMode] = useState<EmbeddedChatMode>("hidden");
   const [folderSearch, setFolderSearch] = useState("");
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
@@ -445,12 +468,12 @@ export default function NoteEditor({
     let cancelScheduledUpdate: (() => void) | undefined;
 
     if (prevProcessingStateRef.current === "processing" && actionProcessingState === "success") {
-      cancelScheduledUpdate = scheduleUiUpdate(() => setViewMode("enhanced"));
+      cancelScheduledUpdate = scheduleUiUpdate(() => applyViewMode("enhanced"));
     }
     prevProcessingStateRef.current = actionProcessingState;
 
     return cancelScheduledUpdate;
-  }, [actionProcessingState, scheduleUiUpdate]);
+  }, [actionProcessingState, applyViewMode, scheduleUiUpdate]);
 
   useEffect(() => {
     if (note.id !== prevNoteIdRef.current) {
@@ -462,7 +485,13 @@ export default function NoteEditor({
         setIsDiarizing(false);
         setSpeakerMappings({});
         if (!isRecording) {
-          setViewMode("raw");
+          setViewMode(
+            restoreNoteViewMode(note.id, {
+              hasTranscript: !!note.transcript,
+              hasEnhancement: !!enhancement,
+              isRecording,
+            })
+          );
         }
         if (titleRef.current && titleRef.current.textContent !== note.title) {
           titleRef.current.textContent = note.title || "";
@@ -470,7 +499,7 @@ export default function NoteEditor({
         editorRef.current?.commands.focus();
       });
     }
-  }, [isRecording, note.id, note.title, scheduleUiUpdate]);
+  }, [enhancement, isRecording, note.id, note.title, note.transcript, scheduleUiUpdate]);
 
   useEffect(() => {
     window.electronAPI?.getSpeakerMappings?.(note.id).then((mappings) => {
@@ -694,10 +723,10 @@ export default function NoteEditor({
   const prevRecordingRef = useRef(false);
   useEffect(() => {
     if (isRecording && !prevRecordingRef.current) {
-      scheduleUiUpdate(() => setViewMode("transcript"));
+      scheduleUiUpdate(() => applyViewMode("transcript"));
     }
     prevRecordingRef.current = isRecording;
-  }, [isRecording, scheduleUiUpdate]);
+  }, [applyViewMode, isRecording, scheduleUiUpdate]);
 
   const handleContentChange = useCallback(
     (newValue: string) => {
@@ -953,7 +982,7 @@ export default function NoteEditor({
                     <button
                       data-segment-button
                       data-segment-value="transcript"
-                      onClick={() => setViewMode("transcript")}
+                      onClick={() => applyViewMode("transcript")}
                       className={cn(
                         "relative z-1 px-1.5 h-5 rounded text-xs font-medium transition-colors duration-150 flex items-center gap-1",
                         viewMode === "transcript"
@@ -968,7 +997,7 @@ export default function NoteEditor({
                   <button
                     data-segment-button
                     data-segment-value="raw"
-                    onClick={() => setViewMode("raw")}
+                    onClick={() => applyViewMode("raw")}
                     className={cn(
                       "relative z-1 px-1.5 h-5 rounded text-xs font-medium transition-colors duration-150 flex items-center gap-1",
                       viewMode === "raw"
@@ -983,7 +1012,7 @@ export default function NoteEditor({
                     <button
                       data-segment-button
                       data-segment-value="enhanced"
-                      onClick={() => setViewMode("enhanced")}
+                      onClick={() => applyViewMode("enhanced")}
                       className={cn(
                         "relative z-1 px-1.5 h-5 rounded text-xs font-medium transition-colors duration-150 flex items-center gap-1",
                         viewMode === "enhanced"
