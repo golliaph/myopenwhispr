@@ -20,6 +20,7 @@ import { getCachedPlatform } from "../utils/platform";
 import type { UpsellDecision } from "../lib/upsell";
 import { isAgentAllowed, isPolicyActionAllowed } from "../stores/policyRules";
 import { usePolicyStore } from "../stores/policyStore";
+import { isChatAgentBusy, useChatActivityStore } from "../stores/chatActivityStore";
 
 const platform = getCachedPlatform();
 
@@ -74,6 +75,7 @@ export default function ControlPanelSidebar({
 
   const agentAllowed = usePolicyStore(isAgentAllowed);
   const policyActionsAllowed = usePolicyStore((state) => isPolicyActionAllowed(state));
+  const chatBusy = useChatActivityStore((state) => isChatAgentBusy(state.agentState));
 
   const navItems: {
     id: ControlPanelView;
@@ -157,6 +159,15 @@ export default function ControlPanelSidebar({
               >
                 {item.label}
               </span>
+              {item.id === "chat" && chatBusy && !isActive && (
+                <span
+                  className="ml-auto flex items-center gap-1 text-[10px] text-primary/80"
+                  title={t("chat.sidebarWorking")}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+                  {t("chat.sidebarWorking")}
+                </span>
+              )}
             </button>
           );
         })}

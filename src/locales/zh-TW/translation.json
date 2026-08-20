@@ -2890,7 +2890,13 @@
     "searchChats": "搜尋聊天",
     "searchTitle": "搜尋對話",
     "searchDescription": "搜尋所有對話",
-    "newChatEmpty": "詢問關於筆記、轉錄或其他任何內容"
+    "newChatEmpty": "詢問關於筆記、轉錄或其他任何內容",
+    "replyWorking": "正在等待回覆…",
+    "replyWriting": "正在撰寫…",
+    "replyCancelled": "回覆已停止。",
+    "replyFailed": "無法取得回覆。",
+    "retry": "重試",
+    "sidebarWorking": "進行中"
   },
   "support": {
     "documentation": "文件",

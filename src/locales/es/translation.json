@@ -2938,7 +2938,13 @@
     "searchChats": "Buscar chats",
     "searchTitle": "Buscar conversaciones",
     "searchDescription": "Buscar en todas tus conversaciones",
-    "newChatEmpty": "Pregunta sobre tus notas, transcripciones o lo que quieras"
+    "newChatEmpty": "Pregunta sobre tus notas, transcripciones o lo que quieras",
+    "replyWorking": "Esperando respuesta…",
+    "replyWriting": "Escribiendo…",
+    "replyCancelled": "Respuesta detenida.",
+    "replyFailed": "No se pudo obtener una respuesta.",
+    "retry": "Reintentar",
+    "sidebarWorking": "Trabajando"
   },
   "support": {
     "documentation": "Documentación",

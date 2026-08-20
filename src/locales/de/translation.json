@@ -2476,7 +2476,13 @@
     "searchChats": "Chats suchen",
     "searchTitle": "Unterhaltungen suchen",
     "searchDescription": "In allen Unterhaltungen suchen",
-    "newChatEmpty": "Fragen Sie zu Ihren Notizen, Transkripten oder anderem"
+    "newChatEmpty": "Fragen Sie zu Ihren Notizen, Transkripten oder anderem",
+    "replyWorking": "Warte auf Antwort…",
+    "replyWriting": "Schreibt…",
+    "replyCancelled": "Antwort gestoppt.",
+    "replyFailed": "Antwort konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "sidebarWorking": "Arbeitet"
   },
   "referral": {
     "title": "Empfehlen und Belohnungen erhalten",

@@ -2890,7 +2890,13 @@
     "searchChats": "チャットを検索",
     "searchTitle": "会話を検索",
     "searchDescription": "すべての会話を検索",
-    "newChatEmpty": "ノートや文字起こし、その他なんでも聞いてください"
+    "newChatEmpty": "ノートや文字起こし、その他なんでも聞いてください",
+    "replyWorking": "返信を待っています…",
+    "replyWriting": "作成中…",
+    "replyCancelled": "返信を停止しました。",
+    "replyFailed": "返信を取得できませんでした。",
+    "retry": "再試行",
+    "sidebarWorking": "処理中"
   },
   "support": {
     "documentation": "ドキュメント",

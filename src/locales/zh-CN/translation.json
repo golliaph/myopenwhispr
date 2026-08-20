@@ -2890,7 +2890,13 @@
     "searchChats": "搜索聊天",
     "searchTitle": "搜索对话",
     "searchDescription": "搜索所有对话",
-    "newChatEmpty": "询问关于笔记、转录或其他任何内容"
+    "newChatEmpty": "询问关于笔记、转录或其他任何内容",
+    "replyWorking": "正在等待回复…",
+    "replyWriting": "正在撰写…",
+    "replyCancelled": "回复已停止。",
+    "replyFailed": "未能获得回复。",
+    "retry": "重试",
+    "sidebarWorking": "进行中"
   },
   "support": {
     "documentation": "文档",

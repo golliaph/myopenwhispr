@@ -14,6 +14,10 @@ export interface Message {
   content: string;
   isStreaming: boolean;
   toolCalls?: ToolCallInfo[];
+  /** Set when the assistant turn failed or was stopped. */
+  failure?: "error" | "cancelled";
+  /** User text to resend if the assistant turn failed. */
+  retryPrompt?: string;
 }
 
 export type AgentState =

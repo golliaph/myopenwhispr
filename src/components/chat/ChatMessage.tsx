@@ -20,7 +20,10 @@ interface ChatMessageProps {
   content: string;
   isStreaming: boolean;
   toolCalls?: ToolCallInfo[];
+  failure?: "error" | "cancelled";
+  retryPrompt?: string;
   onOpenNote?: (noteId: number) => void;
+  onRetry?: (prompt: string) => void;
 }
 
 function ToolCallStep({ toolCall }: { toolCall: ToolCallInfo }) {
@@ -170,7 +173,10 @@ export function ChatMessage({
   content,
   isStreaming,
   toolCalls,
+  failure,
+  retryPrompt,
   onOpenNote,
+  onRetry,
 }: ChatMessageProps) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -234,7 +240,7 @@ export function ChatMessage({
           </div>
         )}
 
-        {hasContent && (
+        {hasContent && failure !== "error" && (
           <MarkdownRenderer
             content={content}
             className="text-[13px] leading-relaxed [&_p]:text-[13px] [&_li]:text-[13px]"
@@ -250,8 +256,32 @@ export function ChatMessage({
 
         {isStreaming && !hasContent && !hasToolCalls && (
           <span className="text-[13px] font-medium select-none thinking-shimmer-text">
-            {t("agentMode.input.thinking")}...
+            {t("chat.replyWorking")}
           </span>
+        )}
+
+        {failure && !isStreaming && (
+          <div className="flex flex-col gap-1.5 mt-0.5">
+            <p
+              className={cn(
+                "text-[12px] leading-relaxed",
+                failure === "error" ? "text-destructive/80" : "text-muted-foreground"
+              )}
+            >
+              {failure === "error"
+                ? content || t("chat.replyFailed")
+                : t("chat.replyCancelled")}
+            </p>
+            {retryPrompt && onRetry && (
+              <button
+                type="button"
+                onClick={() => onRetry(retryPrompt)}
+                className="self-start text-[11px] font-medium text-primary hover:text-primary/80"
+              >
+                {t("chat.retry")}
+              </button>
+            )}
+          </div>
         )}
 
         {noteCards.length > 0 && !isStreaming && (
@@ -267,7 +297,7 @@ export function ChatMessage({
           </div>
         )}
 
-        {hasContent && !isStreaming && (
+        {hasContent && !isStreaming && !failure && (
           <div className="flex justify-start mt-1.5 -mb-0.5">
             <button
               onClick={handleCopy}

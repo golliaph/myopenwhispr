@@ -2476,7 +2476,13 @@
     "searchChats": "Rechercher",
     "searchTitle": "Rechercher des conversations",
     "searchDescription": "Rechercher dans toutes vos conversations",
-    "newChatEmpty": "Posez des questions sur vos notes, transcriptions ou autre"
+    "newChatEmpty": "Posez des questions sur vos notes, transcriptions ou autre",
+    "replyWorking": "En attente d’une réponse…",
+    "replyWriting": "Rédaction…",
+    "replyCancelled": "Réponse interrompue.",
+    "replyFailed": "Impossible d’obtenir une réponse.",
+    "retry": "Réessayer",
+    "sidebarWorking": "En cours"
   },
   "referral": {
     "title": "Parrainez et gagnez des récompenses",

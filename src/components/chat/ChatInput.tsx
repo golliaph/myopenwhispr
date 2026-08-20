@@ -116,22 +116,34 @@ export function ChatInput({
 
         {(isIdle || isBusy) && (
           <div className="flex items-center gap-2 w-full">
-            <input
-              ref={inputRef}
-              type="text"
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              onKeyDown={handleKeyDown}
-              disabled={isBusy}
-              autoFocus={autoFocus}
-              placeholder={placeholder ?? t("agentMode.input.typeMessage")}
-              className={cn(
-                "input-inline flex-1 outline-none bg-transparent",
-                "text-[13px] text-foreground placeholder:text-muted-foreground/40",
-                "min-w-0 p-0",
-                isBusy && "text-muted-foreground/30 cursor-not-allowed"
-              )}
-            />
+            {isBusy ? (
+              <span
+                role="status"
+                aria-live="polite"
+                className="flex-1 text-[13px] font-medium select-none thinking-shimmer-text"
+              >
+                {agentState === "streaming"
+                  ? t("chat.replyWriting")
+                  : agentState === "tool-executing"
+                    ? t("chat.replyWorking")
+                    : t("chat.replyWorking")}
+              </span>
+            ) : (
+              <input
+                ref={inputRef}
+                type="text"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={handleKeyDown}
+                autoFocus={autoFocus}
+                placeholder={placeholder ?? t("agentMode.input.typeMessage")}
+                className={cn(
+                  "input-inline flex-1 outline-none bg-transparent",
+                  "text-[13px] text-foreground placeholder:text-muted-foreground/40",
+                  "min-w-0 p-0"
+                )}
+              />
+            )}
             {isBusy && onCancel ? (
               <button
                 onClick={onCancel}

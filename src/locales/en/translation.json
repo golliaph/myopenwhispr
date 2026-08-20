@@ -2476,7 +2476,13 @@
     "searchChats": "Search chats",
     "searchTitle": "Search conversations",
     "searchDescription": "Search across all your conversations",
-    "newChatEmpty": "Ask about your notes, transcripts, or anything else"
+    "newChatEmpty": "Ask about your notes, transcripts, or anything else",
+    "replyWorking": "Waiting for a reply…",
+    "replyWriting": "Writing…",
+    "replyCancelled": "Reply stopped.",
+    "replyFailed": "Couldn't get a reply.",
+    "retry": "Try again",
+    "sidebarWorking": "Working"
   },
   "referral": {
     "title": "Refer and earn rewards",

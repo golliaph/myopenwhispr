@@ -7,9 +7,10 @@ interface ChatMessagesProps {
   messages: Message[];
   emptyState?: React.ReactNode;
   onOpenNote?: (noteId: number) => void;
+  onRetry?: (prompt: string) => void;
 }
 
-export function ChatMessages({ messages, emptyState, onOpenNote }: ChatMessagesProps) {
+export function ChatMessages({ messages, emptyState, onOpenNote, onRetry }: ChatMessagesProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -34,7 +35,10 @@ export function ChatMessages({ messages, emptyState, onOpenNote }: ChatMessagesP
                 content={msg.content}
                 isStreaming={msg.isStreaming}
                 toolCalls={msg.toolCalls}
+                failure={msg.failure}
+                retryPrompt={msg.retryPrompt}
                 onOpenNote={onOpenNote}
+                onRetry={onRetry}
               />
             ))}
         </div>

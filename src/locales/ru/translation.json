@@ -2918,7 +2918,13 @@
     "searchChats": "Поиск чатов",
     "searchTitle": "Поиск бесед",
     "searchDescription": "Поиск по всем беседам",
-    "newChatEmpty": "Спросите о заметках, транскрипциях или о чём угодно"
+    "newChatEmpty": "Спросите о заметках, транскрипциях или о чём угодно",
+    "replyWorking": "Ожидание ответа…",
+    "replyWriting": "Пишет…",
+    "replyCancelled": "Ответ прерван.",
+    "replyFailed": "Не удалось получить ответ.",
+    "retry": "Повторить",
+    "sidebarWorking": "Отвечает"
   },
   "support": {
     "documentation": "Документация",

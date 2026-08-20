@@ -2890,7 +2890,13 @@
     "searchChats": "Cerca chat",
     "searchTitle": "Cerca conversazioni",
     "searchDescription": "Cerca in tutte le conversazioni",
-    "newChatEmpty": "Chiedi delle tue note, trascrizioni o qualsiasi altra cosa"
+    "newChatEmpty": "Chiedi delle tue note, trascrizioni o qualsiasi altra cosa",
+    "replyWorking": "In attesa di una risposta…",
+    "replyWriting": "Scrittura…",
+    "replyCancelled": "Risposta interrotta.",
+    "replyFailed": "Impossibile ottenere una risposta.",
+    "retry": "Riprova",
+    "sidebarWorking": "In corso"
   },
   "support": {
     "documentation": "Documentazione",

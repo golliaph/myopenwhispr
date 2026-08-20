@@ -30,6 +30,7 @@ import { detectEndpointDialect } from "./ai/thinkingSuppressionDialects";
 import { extractApiErrorMessage } from "./ai/apiErrorMessage";
 import { clearTinfoilClientCache } from "./ai/tinfoilClient";
 import { resolveChatRoute } from "../helpers/chatRouting";
+import { shouldAbortOwnedStream } from "../helpers/streamOwnership.js";
 import { assertAgentAllowedByPolicy, assertReasoningAllowedByPolicy } from "./reasoningPolicy";
 import type { InferenceMode } from "../types/electron";
 
@@ -71,7 +72,8 @@ export type AgentStreamChunk =
       displayText: string;
       metadata?: ToolMetadata;
     }
-  | { type: "done"; finishReason?: string };
+  | { type: "done"; finishReason?: string }
+  | { type: "aborted"; reason?: string };
 
 function resolveLlmDispatchMode(
   provider: string,
@@ -110,6 +112,7 @@ class ReasoningService extends BaseReasoningService {
   private static readonly MAX_TOOL_STEPS = 20;
   private cacheCleanupStop: (() => void) | undefined;
   private streamAbortController: AbortController | null = null;
+  private streamOwnerId: string | null = null;
 
   private readonly providerContext: ProviderContext;
 
@@ -613,7 +616,7 @@ class ReasoningService extends BaseReasoningService {
 
     this.streamAbortController = new AbortController();
     const controller = this.streamAbortController;
-    const timeoutId = setTimeout(() => controller.abort(), 60000);
+    const timeoutId = setTimeout(() => controller.abort("timeout"), 60000);
 
     let response: Response;
     try {
@@ -631,6 +634,10 @@ class ReasoningService extends BaseReasoningService {
     } catch (error) {
       clearTimeout(timeoutId);
       if ((error as Error).name === "AbortError") {
+        const reason = controller.signal.reason;
+        if (reason === "cancelled" || reason === "replaced") {
+          throw Object.assign(new Error("aborted"), { code: "STREAM_ABORTED", abortReason: reason });
+        }
         throw new Error("Streaming request timed out");
       }
       throw error;
@@ -861,7 +868,7 @@ class ReasoningService extends BaseReasoningService {
       }
     } catch (error) {
       if (abortController.signal.aborted) {
-        yield { type: "done", finishReason: "stop" };
+        yield { type: "aborted", reason: String(abortController.signal.reason || "cancelled") };
         return;
       }
       throw error;
@@ -872,9 +879,19 @@ class ReasoningService extends BaseReasoningService {
     }
   }
 
-  cancelActiveStream(): void {
-    this.streamAbortController?.abort();
+  claimStream(ownerId: string): void {
+    if (this.streamAbortController) {
+      this.streamAbortController.abort("replaced");
+      this.streamAbortController = null;
+    }
+    this.streamOwnerId = ownerId;
+  }
+
+  cancelActiveStream(ownerId?: string | null): void {
+    if (!shouldAbortOwnedStream(this.streamOwnerId, ownerId)) return;
+    this.streamAbortController?.abort("cancelled");
     this.streamAbortController = null;
+    this.streamOwnerId = null;
   }
 
   private streamFromIPC(

@@ -1,10 +1,13 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import type { Message, ToolCallInfo } from "./types";
 import type { ContainerScope } from "../../types/chat";
+import { usePanelChatStore } from "../../stores/panelChatStore";
 
 interface UseChatPersistenceOptions {
   conversationId?: number | null;
   onConversationCreated?: (id: number, title: string) => void;
+  /** Survive Control Panel remounts so an in-flight reply is not dropped. */
+  sharedSession?: boolean;
 }
 
 export interface ChatPersistence {
@@ -23,10 +26,21 @@ export interface ChatPersistence {
 }
 
 export function useChatPersistence(options: UseChatPersistenceOptions = {}): ChatPersistence {
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [conversationId, setConversationId] = useState<number | null>(
+  const shared = options.sharedSession === true;
+  const panelMessages = usePanelChatStore((s) => s.messages);
+  const panelSetMessages = usePanelChatStore((s) => s.setMessages);
+  const panelConversationId = usePanelChatStore((s) => s.conversationId);
+  const panelSetConversationId = usePanelChatStore((s) => s.setConversationId);
+
+  const [localMessages, setLocalMessages] = useState<Message[]>([]);
+  const [localConversationId, setLocalConversationId] = useState<number | null>(
     options.conversationId ?? null
   );
+
+  const messages = shared ? panelMessages : localMessages;
+  const setMessages = shared ? panelSetMessages : setLocalMessages;
+  const conversationId = shared ? panelConversationId : localConversationId;
+  const setConversationId = shared ? panelSetConversationId : setLocalConversationId;
   const conversationIdRef = useRef(conversationId);
 
   useEffect(() => {

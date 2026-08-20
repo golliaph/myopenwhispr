@@ -11,6 +11,8 @@ import EmptyChatState from "./EmptyChatState";
 import { ConfirmDialog } from "../ui/dialog";
 import { useDialogs } from "../../hooks/useDialogs";
 import { getCachedPlatform } from "../../utils/platform";
+import { useChatActivityStore } from "../../stores/chatActivityStore";
+import { usePanelChatStore } from "../../stores/panelChatStore";
 
 const CommandSearch = lazy(() => import("../CommandSearch"));
 
@@ -30,14 +32,18 @@ function NewChatEmptyState() {
 
 export default function ChatView({ isActive = true }: { isActive?: boolean }) {
   const { t } = useTranslation();
-  const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
-  const [isNewChat, setIsNewChat] = useState(true);
+  const [activeConversationId, setActiveConversationId] = useState<number | null>(
+    () => usePanelChatStore.getState().conversationId
+  );
+  const isNewChat = usePanelChatStore((s) => s.isNewChat);
+  const setIsNewChat = usePanelChatStore((s) => s.setIsNewChat);
   const [refreshKey, setRefreshKey] = useState(0);
   const [showSearch, setShowSearch] = useState(false);
   const { confirmDialog, showConfirmDialog, hideConfirmDialog } = useDialogs();
 
   const persistence = useChatPersistence({
     conversationId: activeConversationId,
+    sharedSession: true,
     onConversationCreated: (id) => {
       setActiveConversationId(id);
       setRefreshKey((k) => k + 1);
@@ -47,10 +53,20 @@ export default function ChatView({ isActive = true }: { isActive?: boolean }) {
   const streaming = useChatStreaming({
     messages: persistence.messages,
     setMessages: persistence.setMessages,
+    cancelOnUnmount: false,
     onStreamComplete: (_id, content, toolCalls) => {
       persistence.saveAssistantMessage(content, toolCalls);
     },
   });
+
+  useEffect(() => {
+    const busyFromMessages = persistence.messages.some((message) => message.isStreaming);
+    useChatActivityStore
+      .getState()
+      .setAgentState(
+        streaming.agentState === "idle" && busyFromMessages ? "thinking" : streaming.agentState
+      );
+  }, [persistence.messages, streaming.agentState]);
 
   const handleSelectConversation = useCallback(
     async (id: number) => {
@@ -59,14 +75,14 @@ export default function ChatView({ isActive = true }: { isActive?: boolean }) {
       setIsNewChat(false);
       await persistence.loadConversation(id);
     },
-    [activeConversationId, persistence]
+    [activeConversationId, persistence, setIsNewChat]
   );
 
   const handleNewChat = useCallback(() => {
     setActiveConversationId(null);
     setIsNewChat(true);
     persistence.handleNewChat();
-  }, [persistence]);
+  }, [persistence, setIsNewChat]);
 
   const createConversation = useCallback(
     async (text: string) => {
@@ -75,7 +91,7 @@ export default function ChatView({ isActive = true }: { isActive?: boolean }) {
     },
     [persistence]
   );
-  const markChatStarted = useCallback(() => setIsNewChat(false), []);
+  const markChatStarted = useCallback(() => setIsNewChat(false), [setIsNewChat]);
   const handleTextSubmit = useChatMessageSender({
     conversationId: activeConversationId,
     persistence,
@@ -130,8 +146,21 @@ export default function ChatView({ isActive = true }: { isActive?: boolean }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleNewChat, isActive]);
 
+  const handleRetry = useCallback(
+    (prompt: string) => {
+      const withoutFailed = persistence.messages.filter((message) => !message.failure);
+      persistence.setMessages(withoutFailed);
+      void streaming.sendToAI(prompt, withoutFailed);
+    },
+    [persistence, streaming]
+  );
+
   const hasActiveChat =
     activeConversationId !== null || persistence.messages.length > 0 || isNewChat;
+  const inputAgentState =
+    streaming.agentState === "idle" && persistence.messages.some((message) => message.isStreaming)
+      ? "thinking"
+      : streaming.agentState;
 
   return (
     <>
@@ -168,9 +197,13 @@ export default function ChatView({ isActive = true }: { isActive?: boolean }) {
         <div className="flex-1 min-w-80 flex flex-col">
           {hasActiveChat ? (
             <>
-              <ChatMessages messages={persistence.messages} emptyState={<NewChatEmptyState />} />
+              <ChatMessages
+                messages={persistence.messages}
+                emptyState={<NewChatEmptyState />}
+                onRetry={handleRetry}
+              />
               <ChatInput
-                agentState={streaming.agentState}
+                agentState={inputAgentState}
                 partialTranscript=""
                 onTextSubmit={handleTextSubmit}
                 onCancel={streaming.cancelStream}

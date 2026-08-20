@@ -59,6 +59,11 @@ interface UseChatStreamingOptions {
   /** Optional container scope applied to RAG and the search_notes tool (container overview chat). */
   searchScope?: ContainerScope;
   onStreamComplete?: (assistantId: string, content: string, toolCalls?: ToolCallInfo[]) => void;
+  /**
+   * Control Panel chat must keep running after ChatView unmounts/remounts.
+   * Notes/overlay chat should still abort when that surface goes away.
+   */
+  cancelOnUnmount?: boolean;
 }
 
 export interface ChatStreaming {
@@ -75,12 +80,15 @@ export function useChatStreaming({
   noteContext: externalNoteContext,
   searchScope,
   onStreamComplete,
+  cancelOnUnmount = true,
 }: UseChatStreamingOptions): ChatStreaming {
   const { t } = useTranslation();
   const [agentState, setAgentState] = useState<AgentState>("idle");
   const [toolStatus, setToolStatus] = useState("");
   const [activeToolName, setActiveToolName] = useState("");
-  const mountedRef = useRef(true);
+  const ownerIdRef = useRef(`chat-${crypto.randomUUID()}`);
+  const assistantIdRef = useRef<string | null>(null);
+  const retryPromptRef = useRef("");
   const messagesRef = useRef<Message[]>([]);
   const noteContextRef = useRef(externalNoteContext);
   noteContextRef.current = externalNoteContext;
@@ -93,19 +101,40 @@ export function useChatStreaming({
   }, [messages]);
 
   useEffect(() => {
-    mountedRef.current = true;
+    const ownerId = ownerIdRef.current;
     return () => {
-      mountedRef.current = false;
-      ReasoningService.cancelActiveStream();
+      if (cancelOnUnmount) ReasoningService.cancelActiveStream(ownerId);
     };
-  }, []);
+  }, [cancelOnUnmount]);
+
+  const markAssistantFailure = useCallback(
+    (failure: "error" | "cancelled", content: string) => {
+      const assistantId = assistantIdRef.current;
+      if (!assistantId) return;
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId
+            ? {
+                ...m,
+                content: m.content || content,
+                isStreaming: false,
+                failure,
+                retryPrompt: retryPromptRef.current || undefined,
+              }
+            : m
+        )
+      );
+    },
+    [setMessages]
+  );
 
   const cancelStream = useCallback(() => {
-    ReasoningService.cancelActiveStream();
+    ReasoningService.cancelActiveStream(ownerIdRef.current);
+    markAssistantFailure("cancelled", t("chat.replyCancelled"));
     setAgentState("idle");
     setToolStatus("");
     setActiveToolName("");
-  }, []);
+  }, [markAssistantFailure, t]);
 
   const sendToAI = useCallback(
     async (userText: string, allMessages: Message[]) => {
@@ -134,6 +163,8 @@ export function useChatStreaming({
         return;
       }
 
+      ReasoningService.claimStream(ownerIdRef.current);
+      retryPromptRef.current = userText;
       setAgentState("thinking");
       const isCloudAgent = chatAgentMode === "openwhispr" && settings.isSignedIn;
       const isLanAgent = chatAgentMode === "self-hosted" && !!chatConfig.remoteUrl;
@@ -191,9 +222,16 @@ export function useChatStreaming({
       ];
 
       const assistantId = crypto.randomUUID();
+      assistantIdRef.current = assistantId;
       setMessages((prev) => [
         ...prev,
-        { id: assistantId, role: "assistant", content: "", isStreaming: true },
+        {
+          id: assistantId,
+          role: "assistant",
+          content: "",
+          isStreaming: true,
+          retryPrompt: userText,
+        },
       ]);
       setAgentState("streaming");
 
@@ -261,9 +299,10 @@ export function useChatStreaming({
           );
         }
 
+        let aborted = false;
         for await (const chunk of stream) {
-          if (!mountedRef.current) {
-            ReasoningService.cancelActiveStream();
+          if (chunk.type === "aborted") {
+            aborted = true;
             break;
           }
           if (chunk.type === "content") {
@@ -323,31 +362,40 @@ export function useChatStreaming({
           }
         }
 
-        setMessages((prev) =>
-          prev.map((m) => (m.id === assistantId ? { ...m, isStreaming: false } : m))
-        );
+        if (aborted) {
+          markAssistantFailure("cancelled", t("chat.replyCancelled"));
+        } else {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantId ? { ...m, isStreaming: false, failure: undefined } : m
+            )
+          );
 
-        const finalMsg = messagesRef.current.find((m) => m.id === assistantId);
-        onStreamComplete?.(assistantId, fullContent, finalMsg?.toolCalls);
+          const finalMsg = messagesRef.current.find((m) => m.id === assistantId);
+          onStreamComplete?.(assistantId, fullContent, finalMsg?.toolCalls);
+        }
       } catch (error) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId
-              ? {
-                  ...m,
-                  content: `${t("agentMode.chat.errorPrefix")}: ${(error as Error).message}`,
-                  isStreaming: false,
-                }
-              : m
-          )
-        );
+        const aborted =
+          error &&
+          typeof error === "object" &&
+          "code" in error &&
+          error.code === "STREAM_ABORTED";
+        if (aborted) {
+          markAssistantFailure("cancelled", t("chat.replyCancelled"));
+        } else {
+          markAssistantFailure(
+            "error",
+            `${t("chat.replyFailed")} ${t("agentMode.chat.errorPrefix")}: ${(error as Error).message}`
+          );
+        }
       }
 
+      assistantIdRef.current = null;
       setAgentState("idle");
       setToolStatus("");
       setActiveToolName("");
     },
-    [t, setMessages, onStreamComplete]
+    [t, setMessages, onStreamComplete, markAssistantFailure]
   );
 
   return {

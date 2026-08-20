@@ -2890,7 +2890,13 @@
     "searchChats": "Pesquisar chats",
     "searchTitle": "Pesquisar conversas",
     "searchDescription": "Pesquisar em todas as conversas",
-    "newChatEmpty": "Pergunte sobre suas notas, transcrições ou qualquer coisa"
+    "newChatEmpty": "Pergunte sobre suas notas, transcrições ou qualquer coisa",
+    "replyWorking": "Aguardando resposta…",
+    "replyWriting": "Escrevendo…",
+    "replyCancelled": "Resposta interrompida.",
+    "replyFailed": "Não foi possível obter uma resposta.",
+    "retry": "Tentar de novo",
+    "sidebarWorking": "Trabalhando"
   },
   "support": {
     "documentation": "Documentação",
