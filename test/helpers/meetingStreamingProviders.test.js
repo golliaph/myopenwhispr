@@ -18,7 +18,7 @@ test("every allowed realtime provider has a streaming client (no silent OpenAI f
   const { STREAMING_CLIENT_BY_PROVIDER, ALLOWED_MEETING_PROVIDERS } = await load();
 
   for (const provider of ALLOWED_MEETING_PROVIDERS) {
-    if (provider === "local") continue;
+    if (provider === "local" || provider === "custom") continue;
     assert.equal(
       typeof STREAMING_CLIENT_BY_PROVIDER[provider],
       "function",
@@ -27,11 +27,12 @@ test("every allowed realtime provider has a streaming client (no silent OpenAI f
   }
 });
 
-test("allow-list accepts tinfoil-realtime and local", async () => {
+test("allow-list accepts tinfoil-realtime, local, and custom", async () => {
   const { ALLOWED_MEETING_PROVIDERS } = await load();
 
   assert.equal(ALLOWED_MEETING_PROVIDERS.has("tinfoil-realtime"), true);
   assert.equal(ALLOWED_MEETING_PROVIDERS.has("local"), true);
+  assert.equal(ALLOWED_MEETING_PROVIDERS.has("custom"), true);
 });
 
 test("allow-list rejects unknown and batch-only providers", async () => {
@@ -46,6 +47,7 @@ test("client lookup fails closed instead of defaulting to OpenAI", async () => {
   const { getMeetingStreamingClient } = await load();
 
   assert.throws(() => getMeetingStreamingClient("unknown-realtime"), /Unsupported meeting/);
+  assert.throws(() => getMeetingStreamingClient("custom"), /Unsupported meeting/);
 });
 
 test("connection identity includes every provider-specific option", async () => {
@@ -68,5 +70,9 @@ test("connection identity includes every provider-specific option", async () => 
   assert.notEqual(
     getMeetingConnectionKey(options),
     getMeetingConnectionKey({ ...options, tenant: "tenant-b" })
+  );
+  assert.notEqual(
+    getMeetingConnectionKey({ ...options, provider: "custom", baseUrl: "https://a.example/v1" }),
+    getMeetingConnectionKey({ ...options, provider: "custom", baseUrl: "https://b.example/v1" })
   );
 });

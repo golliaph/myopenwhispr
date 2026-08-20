@@ -37,6 +37,7 @@ const getMeetingConnectionKey = (options = {}) =>
     environment: options.environment,
     tenant: options.tenant,
     keyterms: options.keyterms,
+    baseUrl: options.baseUrl,
   });
 
 module.exports = {
