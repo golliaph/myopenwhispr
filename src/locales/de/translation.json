@@ -551,6 +551,7 @@
     "endpointUrl": "Endpoint-URL",
     "azureHint": "Azure AI Foundry: Geben Sie Ihren Ressourcen-Endpunkt ein (z. B. https://your-resource.cognitiveservices.azure.com) und setzen Sie „Model“ auf den exakten Namen Ihrer Bereitstellung.",
     "customProvider": "Benutzerdefiniert",
+    "customMeetingHint": "Die Notizaufnahme sendet 5-Sekunden-Clips an /audio/transcriptions. Ihr Endpoint braucht daher die OpenAI-kompatible Batch-API, kein Realtime-Streaming. Transkripte erscheinen einige Sekunden verzögert.",
     "fallback": {
       "whisperModelDescription": "Modell",
       "parakeetModelDescription": "NVIDIA-Parakeet-Modell"

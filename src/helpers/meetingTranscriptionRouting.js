@@ -16,6 +16,7 @@ export function resolveMeetingTranscriptionOptions({
   parakeetModel,
   selectedProvider,
   selectedModel,
+  selectedBaseUrl,
   byokProviders,
   managedProviders,
   cortiEnvironment,
@@ -52,6 +53,19 @@ export function resolveMeetingTranscriptionOptions({
 
   if (transcriptionMode !== "providers") {
     throw new Error(`Unsupported Note Recording transcription mode: ${transcriptionMode}`);
+  }
+
+  // Custom owns no registry entry and no realtime client: it transcribes over
+  // the batch chunk pipeline in the main process, so it never reaches the
+  // streaming provider lookup below. The endpoint itself is validated there.
+  if (selectedProvider === "custom") {
+    return {
+      provider: "custom",
+      model: (selectedModel || "").trim() || "whisper-1",
+      baseUrl: (selectedBaseUrl || "").trim(),
+      mode: "byok",
+      language,
+    };
   }
 
   const provider = byokProviders.find((candidate) => candidate.id === selectedProvider);

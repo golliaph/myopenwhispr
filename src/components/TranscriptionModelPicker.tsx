@@ -430,7 +430,9 @@ export default function TranscriptionModelPicker({
   );
   const cloudProviderTabs = useMemo(() => {
     const availableIds = new Set(availableCloudProviders.map((p) => p.id));
-    if (!streamingOnly) availableIds.add("custom");
+    // Custom is offered in every scope. It is the one provider that never needs
+    // a streaming client: Note Recording runs it over the batch chunk pipeline.
+    availableIds.add("custom");
     const tabs = CLOUD_PROVIDER_TABS.filter((provider) => availableIds.has(provider.id)).map(
       (provider) =>
         provider.id === "custom"
@@ -438,7 +440,7 @@ export default function TranscriptionModelPicker({
           : provider
     );
     return filterByokProviderOptionsByPolicy(tabs, "transcription", policyState);
-  }, [availableCloudProviders, policyState, streamingOnly, t]);
+  }, [availableCloudProviders, policyState, t]);
 
   useEffect(() => {
     selectedLocalModelRef.current = selectedLocalModel;
@@ -516,7 +518,7 @@ export default function TranscriptionModelPicker({
         selectedProvider: selectedCloudProvider,
         selectedModel: selectedCloudModel,
         allowedProviders: cloudProviders,
-        customAllowed: !streamingOnly && providerAllowed("custom"),
+        customAllowed: providerAllowed("custom"),
         hasCustomUrl,
       }) ?? { provider: selectedCloudProvider, model: selectedCloudModel }
     );
@@ -527,7 +529,6 @@ export default function TranscriptionModelPicker({
     selectedCloudProvider,
     selectedCloudModel,
     providerAllowed,
-    streamingOnly,
   ]);
   const displayedCloudProvider = effectiveCloudSelection.provider;
   const displayedCloudModel = effectiveCloudSelection.model;
@@ -1102,6 +1103,12 @@ export default function TranscriptionModelPicker({
                       className="h-8 text-sm"
                     />
                   </div>
+
+                  {streamingOnly && (
+                    <p className="text-xs text-muted-foreground">
+                      {t("transcription.customMeetingHint")}
+                    </p>
+                  )}
 
                   {/azure\.com/i.test(cloudTranscriptionBaseUrl || "") && (
                     <p className="text-xs text-muted-foreground">{t("transcription.azureHint")}</p>

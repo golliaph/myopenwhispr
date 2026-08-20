@@ -13,8 +13,14 @@ const STREAMING_CLIENT_BY_PROVIDER = {
 };
 
 // Derived from the registry so an allowed provider can never lack a client
-// class and silently fall through to the OpenAI default.
-const ALLOWED_MEETING_PROVIDERS = new Set(["local", ...Object.keys(STREAMING_CLIENT_BY_PROVIDER)]);
+// class and silently fall through to the OpenAI default. "local" and "custom"
+// are deliberately clientless: both transcribe recorded chunks over HTTP, so
+// getMeetingStreamingClient must keep rejecting them.
+const ALLOWED_MEETING_PROVIDERS = new Set([
+  "local",
+  "custom",
+  ...Object.keys(STREAMING_CLIENT_BY_PROVIDER),
+]);
 
 const getMeetingStreamingClient = (provider) => {
   const StreamingClient = STREAMING_CLIENT_BY_PROVIDER[provider];
