@@ -34,15 +34,10 @@
   ; Guarded by isUpdated so an in-place update does not silently turn launch at
   ; login off for a user who had enabled it.
   ${ifNot} ${isUpdated}
-    !insertmacro DeleteAutoStartEntry "com.gizmolabs.openwhispr"
-    !insertmacro DeleteAutoStartEntry "com.gizmolabs.openwhispr.staging"
-    !insertmacro DeleteAutoStartEntry "com.gizmolabs.openwhispr.development"
+    !insertmacro DeleteAutoStartEntry "com.github.golliaph.myopenwhispr"
+    !insertmacro DeleteAutoStartEntry "com.github.golliaph.myopenwhispr.staging"
+    !insertmacro DeleteAutoStartEntry "com.github.golliaph.myopenwhispr.development"
     nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${SHERPA_FIREWALL_RULE}"'
-    StrCpy $0 "$PROFILE\.cache\openwhispr\models"
-    IfFileExists "$0\*.*" 0 +3
-      RMDir /r "$0"
-      DetailPrint "Removed OpenWhispr cached models"
-    StrCpy $1 "$PROFILE\.cache\openwhispr"
-    RMDir "$1"
+    ; Do not delete $PROFILE\.cache\openwhispr — the fork shares model cache with upstream.
   ${endIf}
 !macroend

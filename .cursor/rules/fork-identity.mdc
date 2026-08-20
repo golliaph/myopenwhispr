@@ -1,0 +1,51 @@
+---
+description: Personal fork identity, versioning, and upstream-sync policy
+alwaysApply: true
+---
+
+# Fork identity (MyOpenWhispr)
+
+This repo is a personal fork of OpenWhispr. Keep it mergeable with upstream and do not impersonate the official app.
+
+## Identity (change these, keep them fork-owned)
+
+- `appId`: `com.github.golliaph.myopenwhispr` (`electron-builder.json`)
+- `productName`: `MyOpenWhispr` (also `app.setName` in `main.js` — this owns macOS `userData`)
+- Windows `BASE_WINDOWS_APP_ID` in `main.js` and NSIS uninstall keys: same as `appId`
+- `package.json` `name` stays `open-whispr` (npm name; changing it only creates merge noise)
+
+## Version (track upstream)
+
+- Format: `{upstream}-{dk.N}` e.g. `1.8.3-dk.1`
+- On an upstream version bump, take their version and reset to `-dk.1`
+- On a local rebuild of the same upstream, increment `N`
+- Do not invent a parallel major/minor (`2.0.0` while upstream is `1.8.3`)
+- Do not use `+build` metadata; electron-builder wants semver prerelease (`-dk.N`)
+
+After `git merge upstream/main`, resolve `package.json` version as: upstream number + `-dk.1`. Resolve identity fields as **ours**.
+
+## Do not mass-rename
+
+Leave UI copy, i18n, D-Bus `com.openwhispr.App`, protocol `openwhispr://`, and `~/.cache/openwhispr/` alone unless a change is required for two apps to coexist. Shared model cache is intentional.
+
+## Updater and signing
+
+- Upstream GitHub auto-update stays **disabled** (`DISABLE_UPSTREAM_UPDATES` in `src/updater.js`). Official `1.8.3` would replace fork `1.8.3-dk.1`.
+- Do not restore `publish.owner/repo` to `OpenWhispr/openwhispr` or Gizmo Labs signing/notarize.
+- Personal builds: unsigned (`identity: null`, `notarize: false`, no Azure Trusted Signing).
+
+## Git
+
+Long-lived fork branch is `personal`, **not** a version-named branch.
+
+- `upstream` — `OpenWhispr/openwhispr`
+- `origin/main` — mirror of upstream; do not put fork identity there
+- `personal` — started at `v1.8.3` + identity overlay; merge selected feature branches here
+
+```bash
+git fetch upstream
+git merge --no-ff my-feature          # pick features into personal
+git merge upstream/v1.9.0             # later: take a new upstream release
+```
+
+After an upstream merge, resolve `package.json` version as their number + `-dk.1`. Resolve identity fields as **ours**. Do not rewrite upstream history.

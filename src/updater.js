@@ -1,5 +1,13 @@
 const { autoUpdater } = require("electron-updater");
 
+// Personal fork: official 1.8.3 would replace 1.8.3-dk.1. Keep in sync with
+// .cursor/rules/fork-identity.mdc — do not point the feed at OpenWhispr/openwhispr.
+const DISABLE_UPSTREAM_UPDATES = true;
+
+function areUpdatesDisabled() {
+  return DISABLE_UPSTREAM_UPDATES || process.env.NODE_ENV === "development";
+}
+
 class UpdateManager {
   constructor() {
     this.updateAvailable = false;
@@ -22,7 +30,7 @@ class UpdateManager {
   }
 
   setupAutoUpdater() {
-    if (process.env.NODE_ENV === "development") {
+    if (areUpdatesDisabled()) {
       return;
     }
 
@@ -163,10 +171,12 @@ class UpdateManager {
 
   async checkForUpdates() {
     try {
-      if (process.env.NODE_ENV === "development") {
+      if (areUpdatesDisabled()) {
         return {
           updateAvailable: false,
-          message: "Update checks are disabled in development mode",
+          message: DISABLE_UPSTREAM_UPDATES
+            ? "Auto-update from upstream OpenWhispr is disabled in this fork"
+            : "Update checks are disabled in development mode",
         };
       }
 
@@ -198,10 +208,12 @@ class UpdateManager {
 
   async downloadUpdate() {
     try {
-      if (process.env.NODE_ENV === "development") {
+      if (areUpdatesDisabled()) {
         return {
           success: false,
-          message: "Update downloads are disabled in development mode",
+          message: DISABLE_UPSTREAM_UPDATES
+            ? "Auto-update from upstream OpenWhispr is disabled in this fork"
+            : "Update downloads are disabled in development mode",
         };
       }
 
@@ -234,10 +246,12 @@ class UpdateManager {
 
   async installUpdate() {
     try {
-      if (process.env.NODE_ENV === "development") {
+      if (areUpdatesDisabled()) {
         return {
           success: false,
-          message: "Update installation is disabled in development mode",
+          message: DISABLE_UPSTREAM_UPDATES
+            ? "Auto-update from upstream OpenWhispr is disabled in this fork"
+            : "Update installation is disabled in development mode",
         };
       }
 
@@ -284,7 +298,7 @@ class UpdateManager {
       return {
         updateAvailable: this.updateAvailable,
         updateDownloaded: this.updateDownloaded,
-        isDevelopment: process.env.NODE_ENV === "development",
+        isDevelopment: areUpdatesDisabled(),
       };
     } catch (error) {
       console.error("❌ Error getting update status:", error);
@@ -302,7 +316,7 @@ class UpdateManager {
   }
 
   checkForUpdatesOnStartup() {
-    if (process.env.NODE_ENV !== "development") {
+    if (!areUpdatesDisabled()) {
       setTimeout(() => {
         console.log("🔄 Checking for updates on startup...");
         autoUpdater.checkForUpdates().catch((err) => {
