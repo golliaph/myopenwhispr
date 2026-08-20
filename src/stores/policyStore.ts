@@ -9,6 +9,10 @@ import {
 } from "./policyLifecycle";
 import type { PolicyDecisionSnapshot } from "./policyRules";
 
+function isOrgPolicyDisabled(): boolean {
+  return window.electronAPI?.isOrgPolicyDisabled?.() === true;
+}
+
 export interface PolicyState extends PolicyDecisionSnapshot {
   /** Account whose policy is represented by this renderer state. */
   accountId: string | null;
@@ -191,6 +195,21 @@ export const usePolicyStore = create<PolicyState>()((set, get) => {
     policy: null,
     appVersion: null,
     fetchPolicy: (accountId: string, authGeneration: number): Promise<void> => {
+      if (isOrgPolicyDisabled()) {
+        fetchSequence += 1;
+        fetchInFlight = null;
+        const previous = get();
+        set({
+          accountId,
+          authGeneration,
+          revision: previous.accountId === accountId ? previous.revision + 1 : 1,
+          status: "unmanaged",
+          managed: false,
+          policy: null,
+          appVersion: previous.appVersion,
+        });
+        return Promise.resolve();
+      }
       ensurePolicyLifecycleListeners();
       if (
         fetchInFlight?.accountId === accountId &&
@@ -268,6 +287,9 @@ export const usePolicyStore = create<PolicyState>()((set, get) => {
       return promise;
     },
     clearPolicy: (): void => resetPolicy("idle"),
-    suspendPolicy: (): void => resetPolicy("loading"),
+    suspendPolicy: (): void => {
+      if (isOrgPolicyDisabled()) return;
+      resetPolicy("loading");
+    },
   };
 });

@@ -31,7 +31,18 @@ test("does not allow callers to override desktop policy capability headers", () 
   );
 });
 
+test("advertises the canonical core of a fork or prerelease version", () => {
+  assert.deepEqual(withPolicyRequestHeaders({}, "1.8.3-dk.3"), {
+    "x-openwhispr-policy-version": "1",
+    "x-openwhispr-version": "1.8.3",
+  });
+  assert.deepEqual(withPolicyRequestHeaders({}, "1.8.1-beta.1"), {
+    "x-openwhispr-policy-version": "1",
+    "x-openwhispr-version": "1.8.1",
+  });
+});
+
 test("rejects a non-canonical app version instead of advertising a malformed client", () => {
   assert.throws(() => withPolicyRequestHeaders({}, "1.8"), /canonical app version/i);
-  assert.throws(() => withPolicyRequestHeaders({}, "1.8.1-beta.1"), /canonical app version/i);
+  assert.throws(() => withPolicyRequestHeaders({}, "required"), /canonical app version/i);
 });

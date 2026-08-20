@@ -75,8 +75,24 @@ export async function initializeTranscriptions(
 ) {
   currentLimit = limit;
   ensureIpcListeners();
-  const items = await window.electronAPI.getTranscriptions(limit, { includeDiscarded });
-  useTranscriptionStore.setState({ transcriptions: items, includeDiscarded });
+  if (typeof window.electronAPI?.getTranscriptions !== "function") {
+    useTranscriptionStore.setState({ transcriptions: [], includeDiscarded });
+    return [];
+  }
+  const items = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Timed out loading transcriptions")), 10_000);
+    window.electronAPI
+      .getTranscriptions(limit, { includeDiscarded })
+      .then((value) => {
+        clearTimeout(timer);
+        resolve(value);
+      })
+      .catch((error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+  });
+  useTranscriptionStore.setState({ transcriptions: items ?? [], includeDiscarded });
   return items;
 }
 

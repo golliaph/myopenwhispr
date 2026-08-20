@@ -12,4 +12,12 @@ function isCanonicalAppVersion(value) {
   return parseCanonicalAppVersion(value) !== null;
 }
 
-module.exports = { isCanonicalAppVersion, parseCanonicalAppVersion };
+// Fork builds ship as `{upstream}-dk.N`. Cloud policy headers and min-version
+// checks only accept x.y.z, so strip semver prerelease/build metadata first.
+function toCanonicalAppVersion(value) {
+  if (typeof value !== "string") return null;
+  const core = value.split("+")[0].split("-")[0];
+  return isCanonicalAppVersion(core) ? core : null;
+}
+
+module.exports = { isCanonicalAppVersion, parseCanonicalAppVersion, toCanonicalAppVersion };

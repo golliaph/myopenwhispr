@@ -1,15 +1,16 @@
-const { isCanonicalAppVersion } = require("./appVersion");
+const { toCanonicalAppVersion } = require("./appVersion");
 
 const POLICY_CAPABILITY_VERSION = "1";
 
 function withPolicyRequestHeaders(headers, appVersion) {
-  if (!isCanonicalAppVersion(appVersion)) {
+  const canonicalVersion = toCanonicalAppVersion(appVersion);
+  if (!canonicalVersion) {
     throw new Error("Policy requests require a canonical app version");
   }
   return {
     ...headers,
     "x-openwhispr-policy-version": POLICY_CAPABILITY_VERSION,
-    "x-openwhispr-version": appVersion,
+    "x-openwhispr-version": canonicalVersion,
   };
 }
 

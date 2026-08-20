@@ -38,8 +38,10 @@ export default function AppRouter() {
 function MainApp() {
   const { isSignedIn, isGracePeriodOnly, isLoaded: authLoaded } = useAuth();
   const policyStatus = usePolicyStore((state) => state.status);
+  const orgPolicyDisabled = window.electronAPI?.isOrgPolicyDisabled?.() === true;
   const policyResolved =
     !isSignedIn ||
+    orgPolicyDisabled ||
     policyStatus === "managed" ||
     policyStatus === "unmanaged" ||
     policyStatus === "error";

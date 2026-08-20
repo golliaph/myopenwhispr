@@ -22,6 +22,9 @@ This repo is a personal fork of OpenWhispr. Keep it mergeable with upstream and 
 - On a local rebuild of the same upstream, increment `N`
 - Do not invent a parallel major/minor (`2.0.0` while upstream is `1.8.3`)
 - Do not use `+build` metadata; electron-builder wants semver prerelease (`-dk.N`)
+- Cloud org-policy headers and min-version checks only accept `x.y.z`. Keep `-dk.N` in `package.json`; `toCanonicalAppVersion` strips it for those requests. Sending the raw prerelease (`1.8.3-dk.3`) makes policy fail-closed (`Managed by your organization`) and remounts Home on every retry.
+- Org workspace policy is **disabled** (`DISABLE_ORG_POLICY` in `src/helpers/orgPolicy.js`, mirrored in `preload.js`). This binary is not an org-managed OpenWhispr install; official `/api/workspace-policy` fail-closed blocks local dictation. Write-up: `docs/fork-home-flicker.md`.
+- Packaged macOS installer is always `dist/MyOpenWhispr.dmg`. Rebuilds overwrite that file; do not keep versioned copies in `dist/`.
 
 After `git merge upstream/main`, resolve `package.json` version as: upstream number + `-dk.1`. Resolve identity fields as **ours**.
 

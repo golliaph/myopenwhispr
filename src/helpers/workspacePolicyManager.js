@@ -53,6 +53,7 @@ function createWorkspacePolicyManager({
   tokenStore,
   broadcast,
   logger,
+  disableOrgPolicy = false,
   requestTimeoutMs = 10_000,
   successfulRefreshMs = 5 * 60 * 1000,
   minimumAttemptIntervalMs = 5_000,
@@ -319,6 +320,35 @@ function createWorkspacePolicyManager({
   }
 
   async function getPolicy(request) {
+    if (disableOrgPolicy) {
+      let identity;
+      try {
+        identity = captureIdentity(request ?? {});
+      } catch {
+        return {
+          success: true,
+          status: "unsupported",
+          revision,
+          accountId: normalizeAccountId(request?.accountId),
+          authGeneration: tokenStore.getState()?.generation ?? null,
+          managed: false,
+          policy: null,
+          policyUpdatedAt: null,
+          endpointSupported: false,
+        };
+      }
+      return {
+        success: true,
+        status: "unsupported",
+        revision,
+        accountId: identity.accountId,
+        authGeneration: identity.authGeneration,
+        managed: false,
+        policy: null,
+        policyUpdatedAt: null,
+        endpointSupported: false,
+      };
+    }
     let identity;
     try {
       identity = captureIdentity(request ?? {});

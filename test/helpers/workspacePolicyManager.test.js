@@ -864,3 +864,24 @@ test("screen-context capture fails closed while a managed policy is unresolvable
   assert.equal(snapshot.code, "POLICY_UNRESOLVABLE");
   assert.equal(isScreenContextBlocked(snapshot), true);
 });
+
+test("disableOrgPolicy returns unmanaged without calling the API", async (t) => {
+  let called = false;
+  const context = setup(
+    async () => {
+      called = true;
+      return response(200, validPolicy());
+    },
+    { disableOrgPolicy: true }
+  );
+  t.after(context.cleanup);
+
+  const snapshot = await context.manager.getPolicy({
+    accountId: "account-a",
+    expectedAuthGeneration: 1,
+  });
+  assert.equal(called, false);
+  assert.equal(snapshot.success, true);
+  assert.equal(snapshot.managed, false);
+  assert.equal(snapshot.policy, null);
+});

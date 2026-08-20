@@ -145,7 +145,8 @@
   ],
   "mac": {
     "category": "public.app-category.productivity",
-    "target": ["dmg", "zip"],
+    "target": ["dmg"],
+    "artifactName": "${productName}.${ext}",
     "icon": "src/assets/icon.icns",
     "gatekeeperAssess": false,
     "hardenedRuntime": true,
@@ -255,6 +256,7 @@
   },
   "dmg": {
     "title": "MyOpenWhispr",
+    "artifactName": "${productName}.${ext}",
     "icon": "src/assets/icon.icns",
     "window": {
       "width": 540,

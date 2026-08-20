@@ -1,6 +1,6 @@
 {
   "name": "open-whispr",
-  "version": "1.8.3-dk.3",
+  "version": "1.8.3-dk.5",
   "description": "A desktop dictation application using whisper.cpp for speech-to-text transcription",
   "main": "main.js",
   "private": true,
@@ -34,8 +34,9 @@
     "build:renderer": "cd src && vite build",
     "compile:mac-icon": "node scripts/compile-macos-icon.js",
     "prebuild:mac": "npm run compile:native && npm run compile:mac-icon && npm run download:whisper-cpp && npm run download:llama-server && npm run download:sherpa-onnx && npm run download:yt-dlp && npm run download:qdrant && npm run download:meeting-aec-helper && npm run download:whisper-vad-model && npm run download:diarization-models -- --output-dir resources/bin/diarization-models",
+    "clean:dist-artifacts": "node scripts/clean-dist-artifacts.js",
     "build:mac": "npm run build:renderer && electron-builder --mac",
-    "build:mac:arm64": "npm run build:renderer && electron-builder --mac --arm64",
+    "build:mac:arm64": "npm run clean:dist-artifacts && npm run build:renderer && electron-builder --mac --arm64 && npm run clean:dist-artifacts -- --keep-installer",
     "build:mac:x64": "npm run build:renderer && electron-builder --mac --x64",
     "prebuild:win": "npm run compile:native && npm run download:whisper-cpp && npm run download:llama-server && npm run download:sherpa-onnx && npm run download:yt-dlp && npm run download:qdrant && npm run download:meeting-aec-helper && npm run download:whisper-vad-model && npm run download:diarization-models -- --output-dir resources/bin/diarization-models && npm run download:nircmd && npm run download:windows-fast-paste && npm run download:windows-key-listener && npm run download:windows-mic-listener && npm run download:windows-system-audio-helper",
     "build:win": "npm run build:renderer && electron-builder --win",

@@ -81,6 +81,14 @@ test("enforces the managed minimum app version", async () => {
     isPolicyActionAllowed({ status: "managed", policy: versionedPolicy, appVersion: null }),
     false
   );
+  assert.equal(
+    isPolicyActionAllowed({
+      status: "managed",
+      policy: { ...policy, minAppVersion: "1.8.3" },
+      appVersion: "1.8.3-dk.3",
+    }),
+    true
+  );
 });
 
 test("mode and provider decisions fail closed for empty allowlists", async () => {
