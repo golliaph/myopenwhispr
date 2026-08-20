@@ -10,6 +10,8 @@ interface ChatInputProps {
   onTextSubmit?: (text: string) => void;
   onCancel?: () => void;
   autoFocus?: boolean;
+  /** When false, do not steal focus (e.g. chat kept mounted but hidden). */
+  focusWhenIdle?: boolean;
   placeholder?: string;
 }
 
@@ -47,6 +49,7 @@ export function ChatInput({
   onTextSubmit,
   onCancel,
   autoFocus = false,
+  focusWhenIdle = true,
   placeholder,
 }: ChatInputProps) {
   const { t } = useTranslation();
@@ -78,10 +81,10 @@ export function ChatInput({
     agentState === "thinking" || agentState === "streaming" || agentState === "tool-executing";
 
   useEffect(() => {
-    if (isIdle) {
+    if (isIdle && focusWhenIdle) {
       requestAnimationFrame(() => inputRef.current?.focus());
     }
-  }, [isIdle]);
+  }, [isIdle, focusWhenIdle]);
 
   return (
     <div className="shrink-0 px-3 pb-3 pt-1">

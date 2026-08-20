@@ -67,6 +67,7 @@ import HistoryView from "./HistoryView";
 import BackgroundActionToastListener from "./notes/BackgroundActionToastListener";
 import SpaceSyncToastListener from "./notes/SpaceSyncToastListener";
 import { syncService } from "../services/SyncService.js";
+import { shouldKeepChatViewMounted } from "../lib/chatViewKeepAlive";
 import logger from "../utils/logger";
 import AcceptInvitationModal from "./AcceptInvitationModal";
 import JoinYourTeamModal from "./JoinYourTeamModal";
@@ -192,6 +193,16 @@ export default function ControlPanel({ initialSettingsSection }: ControlPanelPro
 
   const agentAllowedByPolicy = usePolicyStore(isAgentAllowed);
   const policyActionsAllowed = usePolicyStore((state) => isPolicyActionAllowed(state));
+  const isChatActive = activeView === "chat" && agentAllowedByPolicy;
+  const [hasMountedChat, setHasMountedChat] = useState(isChatActive);
+  const keepChatMounted = shouldKeepChatViewMounted({
+    hasMounted: hasMountedChat,
+    activeViewIsChat: activeView === "chat",
+    agentAllowed: agentAllowedByPolicy,
+  });
+  if (keepChatMounted !== hasMountedChat) {
+    setHasMountedChat(keepChatMounted);
+  }
   useEffect(() => {
     if (!isControlPanelViewAllowed(activeView, agentAllowedByPolicy, policyActionsAllowed)) {
       setActiveView("home");
@@ -1163,9 +1174,15 @@ export default function ControlPanel({ initialSettingsSection }: ControlPanelPro
                 }}
               />
             )}
-            {activeView === "chat" && agentAllowedByPolicy && (
+            {keepChatMounted && (
               <Suspense fallback={null}>
-                <ChatView />
+                <div
+                  className={isChatActive ? "h-full" : "hidden"}
+                  inert={!isChatActive}
+                  aria-hidden={!isChatActive}
+                >
+                  <ChatView isActive={isChatActive} />
+                </div>
               </Suspense>
             )}
             {activeView === "personal-notes" && (

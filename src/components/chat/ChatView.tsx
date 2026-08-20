@@ -28,7 +28,7 @@ function NewChatEmptyState() {
   );
 }
 
-export default function ChatView() {
+export default function ChatView({ isActive = true }: { isActive?: boolean }) {
   const { t } = useTranslation();
   const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
   const [isNewChat, setIsNewChat] = useState(true);
@@ -114,6 +114,11 @@ export default function ChatView() {
   );
 
   useEffect(() => {
+    if (!isActive) setShowSearch(false);
+  }, [isActive]);
+
+  useEffect(() => {
+    if (!isActive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       const mod = platform === "darwin" ? e.metaKey : e.ctrlKey;
       if (mod && e.key === "n") {
@@ -123,7 +128,7 @@ export default function ChatView() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleNewChat]);
+  }, [handleNewChat, isActive]);
 
   const hasActiveChat =
     activeConversationId !== null || persistence.messages.length > 0 || isNewChat;
@@ -138,7 +143,7 @@ export default function ChatView() {
         onConfirm={confirmDialog.onConfirm}
         variant={confirmDialog.variant}
       />
-      {showSearch && (
+      {showSearch && isActive && (
         <Suspense fallback={null}>
           <CommandSearch
             open={showSearch}
@@ -169,7 +174,8 @@ export default function ChatView() {
                 partialTranscript=""
                 onTextSubmit={handleTextSubmit}
                 onCancel={streaming.cancelStream}
-                autoFocus={isNewChat}
+                autoFocus={isNewChat && isActive}
+                focusWhenIdle={isActive}
               />
             </>
           ) : (
