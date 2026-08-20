@@ -11,6 +11,7 @@ This repo is a personal fork of OpenWhispr. Keep it mergeable with upstream and 
 
 - `appId`: `com.github.golliaph.myopenwhispr` (`electron-builder.json`)
 - `productName`: `MyOpenWhispr` (also `app.setName` in `main.js` — this owns macOS `userData`)
+- Keychain service in `src/helpers/secretCrypto.js`: `MyOpenWhispr` (must not stay `OpenWhispr` — that prompts for the official app's keychain item)
 - Windows `BASE_WINDOWS_APP_ID` in `main.js` and NSIS uninstall keys: same as `appId`
 - `package.json` `name` stays `open-whispr` (npm name; changing it only creates merge noise)
 

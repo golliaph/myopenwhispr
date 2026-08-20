@@ -223,7 +223,6 @@ export default function ControlPanel({ initialSettingsSection }: ControlPanelPro
   const loadTranscriptions = useCallback(
     async (includeDiscarded?: boolean) => {
       try {
-        setIsLoading(true);
         await initializeTranscriptions(undefined, includeDiscarded);
       } catch {
         showAlertDialog({
@@ -238,8 +237,29 @@ export default function ControlPanel({ initialSettingsSection }: ControlPanelPro
   );
 
   useEffect(() => {
-    loadTranscriptions();
-  }, [loadTranscriptions]);
+    let cancelled = false;
+    (async () => {
+      try {
+        setIsLoading(true);
+        await initializeTranscriptions();
+      } catch {
+        if (!cancelled) {
+          showAlertDialog({
+            title: t("controlPanel.history.couldNotLoadTitle"),
+            description: t("controlPanel.history.couldNotLoadDescription"),
+          });
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Mount-only: `t` / loadTranscriptions identity changes must not flash the
+    // empty transcriptions column back to a spinner.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const { noteFilesEnabled, noteFilesPath } = useSettingsStore.getState();
