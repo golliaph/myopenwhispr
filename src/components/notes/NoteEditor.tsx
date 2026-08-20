@@ -468,12 +468,16 @@ export default function NoteEditor({
     let cancelScheduledUpdate: (() => void) | undefined;
 
     if (prevProcessingStateRef.current === "processing" && actionProcessingState === "success") {
-      cancelScheduledUpdate = scheduleUiUpdate(() => applyViewMode("enhanced"));
+      // Success lands before the note-updated broadcast, so enhancement is
+      // still unset. applyViewMode would fall back to Notes; set the tab
+      // directly and remember it for the next visit.
+      rememberNoteViewMode(note.id, "enhanced");
+      cancelScheduledUpdate = scheduleUiUpdate(() => setViewMode("enhanced"));
     }
     prevProcessingStateRef.current = actionProcessingState;
 
     return cancelScheduledUpdate;
-  }, [actionProcessingState, applyViewMode, scheduleUiUpdate]);
+  }, [actionProcessingState, note.id, scheduleUiUpdate]);
 
   useEffect(() => {
     if (note.id !== prevNoteIdRef.current) {
