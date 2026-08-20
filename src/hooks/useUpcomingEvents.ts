@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useSettingsStore } from "../stores/settingsStore";
 import type { CalendarEvent } from "../types/calendar";
 
@@ -26,13 +26,20 @@ export function useUpcomingEvents(): UseUpcomingEventsReturn {
 
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const hasLoadedRef = useRef(false);
 
   const fetchEvents = useCallback(async () => {
     if (!isConnected) {
+      hasLoadedRef.current = false;
       setEvents([]);
+      setIsLoading(false);
       return;
     }
-    setIsLoading(true);
+    // Sync broadcasts (especially Apple EventKit snapshots) can fire often.
+    // Only the first fetch for a connection should replace the column with a spinner.
+    if (!hasLoadedRef.current) {
+      setIsLoading(true);
+    }
     try {
       const windowMinutes = getLookaheadMinutes();
       const result = await window.electronAPI?.gcalGetUpcomingEvents?.(windowMinutes);
@@ -44,6 +51,7 @@ export function useUpcomingEvents(): UseUpcomingEventsReturn {
     } catch {
       setEvents([]);
     } finally {
+      hasLoadedRef.current = true;
       setIsLoading(false);
     }
   }, [isConnected]);

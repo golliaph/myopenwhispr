@@ -1,6 +1,6 @@
 const { autoUpdater } = require("electron-updater");
 
-// Personal fork: official 1.8.3 would replace 1.8.3-dk.1. Keep in sync with
+// Personal fork: official 1.8.3 would replace 1.8.3-dk.N. Keep in sync with
 // .cursor/rules/fork-identity.mdc — do not point the feed at OpenWhispr/openwhispr.
 const DISABLE_UPSTREAM_UPDATES = true;
 
