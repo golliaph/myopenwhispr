@@ -7,6 +7,7 @@ export {
   appendScreenContextSuffix,
   wrapCleanupTranscript,
 } from "./prompts/index";
+export { appendLanguageInstruction } from "../utils/languageSupport";
 export { PROMPT_KINDS, PROMPT_KIND_LIST, type PromptKind } from "./prompts/registry";
 export { detectAgentName } from "./agentDetection";
 
@@ -43,8 +44,12 @@ const TOOL_INSTRUCTIONS: Record<string, string> = {
     "Use get_calendar_events to check the user's schedule, upcoming meetings, or calendar events.",
 };
 
-export function getAgentSystemPrompt(availableTools?: string[], noteContext?: string): string {
-  let prompt = resolvePrompt("chatAgent", { agentName: null });
+export function getAgentSystemPrompt(
+  availableTools?: string[],
+  noteContext?: string,
+  language?: string
+): string {
+  let prompt = resolvePrompt("chatAgent", { agentName: null, language });
 
   if (availableTools && availableTools.length > 0) {
     const toolLines = availableTools.map((name) => TOOL_INSTRUCTIONS[name]).filter(Boolean);

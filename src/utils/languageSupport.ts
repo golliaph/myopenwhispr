@@ -34,6 +34,12 @@ export function getLanguageInstruction(language: string | undefined): string {
   return LANGUAGE_INSTRUCTIONS[language] || buildGenericInstruction(language);
 }
 
+export function appendLanguageInstruction(prompt: string, language?: string | null): string {
+  const langInstruction = getLanguageInstruction(language || undefined);
+  if (!langInstruction) return prompt;
+  return `${prompt}\n\n${langInstruction}`;
+}
+
 function buildGenericInstruction(langCode: string): string {
   const template = registry._genericTemplate || "";
   return template.replace("{{code}}", langCode);

@@ -68,6 +68,11 @@ const liveSpeakerIdentifier = require("./liveSpeakerIdentifier");
 const { supportsLiveSpeakerIdentification } = require("./liveSpeakerIdPolicy");
 const MeetingEchoLeakDetector = require("./meetingEchoLeakDetector");
 const { partitionPendingMicFinals, isWithinRetractWindow } = require("./meetingMicHoldback");
+const {
+  isCurrentMeetingLocalGeneration,
+  hasPendingMeetingLocalPcm,
+  drainMeetingLocalChunks,
+} = require("./meetingLocalChunkDrain");
 const { applySmartSpacing } = require("./smartSpacing");
 const { applyAutoLearnSetting } = require("./autoLearnSetting");
 const {
@@ -5388,6 +5393,7 @@ class IPCHandlers {
     let meetingTranscriptionStartInProgress = false;
     let meetingTranscriptionPrepareInProgress = false;
     let meetingTranscriptionPreparePromise = null;
+    let meetingTranscriptionStopPromise = null;
 
     const DUPLICATE_TRANSCRIPT_WINDOW_MS = 6000;
     const DUPLICATE_TRANSCRIPT_MERGE_LIMIT = 3;
@@ -6260,7 +6266,8 @@ class IPCHandlers {
     let meetingLocalProvider = null;
     let meetingLocalModel = null;
     let meetingLocalLanguage = null;
-    let meetingLocalTranscribing = false;
+    let meetingLocalTranscribePromise = null;
+    let meetingLocalGen = 0;
     let meetingHttpBatchRoute = null;
     let meetingPendingMicChunks = [];
     let meetingPendingMicFinals = [];
@@ -6613,6 +6620,7 @@ class IPCHandlers {
       const chunks = meetingLocalBuffers[source];
       if (!chunks.length) return;
 
+      const generation = meetingLocalGen;
       const pcm24k = Buffer.concat(chunks);
       meetingLocalBuffers[source] = [];
 
@@ -6660,6 +6668,7 @@ class IPCHandlers {
           debugLogger.debug("Custom meeting STT chunk", {
             endpoint: meetingHttpBatchRoute?.endpoint,
             model: meetingHttpBatchRoute?.model || meetingLocalModel,
+            language: meetingHttpBatchRoute?.language || meetingLocalLanguage || null,
             hasApiKey: Boolean(apiKey && String(apiKey).trim()),
           });
           result = await transcribeHttpBatchAudio({
@@ -6684,6 +6693,15 @@ class IPCHandlers {
             language: meetingLocalLanguage,
             ...vadOptions,
           });
+        }
+
+        if (!isCurrentMeetingLocalGeneration(meetingLocalGen, generation)) {
+          debugLogger.debug("Dropping stale meeting chunk after session ended", {
+            source,
+            generation,
+            current: meetingLocalGen,
+          });
+          return;
         }
 
         if (result?.success && result.text?.trim()) {
@@ -6812,17 +6830,27 @@ class IPCHandlers {
     };
 
     const transcribeAllLocalBuffers = async () => {
-      if (meetingLocalTranscribing) return;
-      meetingLocalTranscribing = true;
-      try {
-        await transcribeLocalMeetingChunk("system");
-        await transcribeLocalMeetingChunk("mic");
-      } finally {
-        meetingLocalTranscribing = false;
-      }
+      if (meetingLocalTranscribePromise) return meetingLocalTranscribePromise;
+      meetingLocalTranscribePromise = (async () => {
+        try {
+          await transcribeLocalMeetingChunk("system");
+          await transcribeLocalMeetingChunk("mic");
+        } finally {
+          meetingLocalTranscribePromise = null;
+        }
+      })();
+      return meetingLocalTranscribePromise;
     };
 
+    const drainMeetingLocalBuffers = () =>
+      drainMeetingLocalChunks({
+        waitInFlight: () => meetingLocalTranscribePromise || Promise.resolve(),
+        hasPendingPcm: () => hasPendingMeetingLocalPcm(meetingLocalBuffers),
+        transcribeAll: transcribeAllLocalBuffers,
+      });
+
     const resetMeetingLocalState = () => {
+      meetingLocalGen += 1;
       if (meetingLocalTimer) {
         clearInterval(meetingLocalTimer);
         meetingLocalTimer = null;
@@ -6855,7 +6883,7 @@ class IPCHandlers {
       meetingLocalProvider = null;
       meetingLocalModel = null;
       meetingLocalLanguage = null;
-      meetingLocalTranscribing = false;
+      meetingLocalTranscribePromise = null;
       meetingHttpBatchRoute = null;
       meetingPendingMicChunks = [];
       resetPendingMicFinals();
@@ -7190,6 +7218,11 @@ class IPCHandlers {
     });
 
     ipcMain.handle("meeting-transcription-start", async (event, options = {}) => {
+      if (meetingTranscriptionStopPromise) {
+        debugLogger.debug("Meeting transcription start: waiting for in-flight stop");
+        await meetingTranscriptionStopPromise;
+      }
+
       // Wait for any in-flight prepare to finish before starting
       if (meetingTranscriptionPreparePromise) {
         debugLogger.debug("Meeting transcription start: waiting for in-flight prepare");
@@ -7268,6 +7301,7 @@ class IPCHandlers {
             meetingLocalModel = options.localModel || null;
           }
           meetingLocalMode = true;
+          meetingLocalGen += 1;
           meetingLocalLanguage = options.language || null;
           meetingLocalWin = BrowserWindow.fromWebContents(event.sender);
           meetingLocalBuffers = { mic: [], system: [] };
@@ -7294,6 +7328,7 @@ class IPCHandlers {
             {
               provider: meetingLocalProvider,
               model: meetingLocalModel,
+              language: meetingLocalLanguage,
               endpoint: meetingHttpBatchRoute?.endpoint,
               systemAudioMode,
               systemAudioStrategy,
@@ -7505,45 +7540,74 @@ class IPCHandlers {
     });
 
     ipcMain.handle("meeting-transcription-stop", async () => {
-      this.meetingDetectionEngine?.setUserRecording(false);
-      try {
-        if (this.audioTapManager) {
-          await this.audioTapManager.stop();
-        }
-        if (this.linuxPortalAudioManager) {
-          await this.linuxPortalAudioManager.stop().catch(() => {});
-        }
-        if (this.windowsLoopbackAudioManager) {
-          await this.windowsLoopbackAudioManager.stop().catch(() => {});
-        }
+      if (meetingTranscriptionStopPromise) return meetingTranscriptionStopPromise;
 
-        flushPendingMeetingMicChunks(true);
-        await stopMeetingAec();
-
-        const liveSpeakerState = await stopLiveSpeakerIdentification().catch(() => null);
-
-        const diarizationSessionId = `diar-${Date.now()}`;
-        const diarizationWin = meetingLocalWin || this.windowManager.controlPanelWindow;
-
-        if (meetingLocalMode) {
-          if (meetingLocalTimer) {
-            clearInterval(meetingLocalTimer);
-            meetingLocalTimer = null;
+      meetingTranscriptionStopPromise = (async () => {
+        this.meetingDetectionEngine?.setUserRecording(false);
+        try {
+          if (this.audioTapManager) {
+            await this.audioTapManager.stop();
           }
-          try {
-            await transcribeAllLocalBuffers();
-          } catch (err) {
-            debugLogger.error("Local meeting final transcription failed", { error: err.message });
+          if (this.linuxPortalAudioManager) {
+            await this.linuxPortalAudioManager.stop().catch(() => {});
           }
-          flushPendingMicFinals(true);
+          if (this.windowsLoopbackAudioManager) {
+            await this.windowsLoopbackAudioManager.stop().catch(() => {});
+          }
+
+          flushPendingMeetingMicChunks(true);
+          await stopMeetingAec();
+
+          const liveSpeakerState = await stopLiveSpeakerIdentification().catch(() => null);
+
+          const diarizationSessionId = `diar-${Date.now()}`;
+          const diarizationWin = meetingLocalWin || this.windowManager.controlPanelWindow;
+
+          if (meetingLocalMode) {
+            if (meetingLocalTimer) {
+              clearInterval(meetingLocalTimer);
+              meetingLocalTimer = null;
+            }
+            try {
+              await drainMeetingLocalBuffers();
+            } catch (err) {
+              debugLogger.error("Local meeting final transcription failed", { error: err.message });
+            }
+            flushPendingMicFinals(true);
+            const { diarizationPcmPath, diarizationSegments, diarizationStartedAt } =
+              await captureMeetingDiarizationState();
+            const transcript =
+              buildOrderedTranscriptText(diarizationSegments) || meetingLocalTranscript;
+            const sessionSpeakerConfigSnapshot = this.activeMeetingSpeakerConfig;
+            const noteIdSnapshot = meetingNoteId;
+            this.activeMeetingSpeakerConfig = null;
+            resetMeetingLocalState();
+
+            // Fire-and-forget background diarization (or notify skip)
+            this._startOrSkipDiarization(
+              diarizationSessionId,
+              diarizationPcmPath,
+              diarizationStartedAt,
+              diarizationSegments,
+              diarizationWin,
+              liveSpeakerState,
+              sessionSpeakerConfigSnapshot,
+              noteIdSnapshot
+            );
+
+            return { success: true, transcript, diarizationSessionId };
+          }
+
+          const results = await disconnectMeetingStreaming({ flushPending: true });
           const { diarizationPcmPath, diarizationSegments, diarizationStartedAt } =
             await captureMeetingDiarizationState();
           const transcript =
-            buildOrderedTranscriptText(diarizationSegments) || meetingLocalTranscript;
+            buildOrderedTranscriptText(diarizationSegments) ||
+            [results[0]?.text, results[1]?.text].filter(Boolean).join(" ");
+
           const sessionSpeakerConfigSnapshot = this.activeMeetingSpeakerConfig;
           const noteIdSnapshot = meetingNoteId;
           this.activeMeetingSpeakerConfig = null;
-          resetMeetingLocalState();
 
           // Fire-and-forget background diarization (or notify skip)
           this._startOrSkipDiarization(
@@ -7558,35 +7622,15 @@ class IPCHandlers {
           );
 
           return { success: true, transcript, diarizationSessionId };
+        } catch (error) {
+          debugLogger.error("Meeting transcription stop error", { error: error.message });
+          return { success: false, error: error.message };
         }
-
-        const results = await disconnectMeetingStreaming({ flushPending: true });
-        const { diarizationPcmPath, diarizationSegments, diarizationStartedAt } =
-          await captureMeetingDiarizationState();
-        const transcript =
-          buildOrderedTranscriptText(diarizationSegments) ||
-          [results[0]?.text, results[1]?.text].filter(Boolean).join(" ");
-
-        const sessionSpeakerConfigSnapshot = this.activeMeetingSpeakerConfig;
-        const noteIdSnapshot = meetingNoteId;
-        this.activeMeetingSpeakerConfig = null;
-
-        // Fire-and-forget background diarization (or notify skip)
-        this._startOrSkipDiarization(
-          diarizationSessionId,
-          diarizationPcmPath,
-          diarizationStartedAt,
-          diarizationSegments,
-          diarizationWin,
-          liveSpeakerState,
-          sessionSpeakerConfigSnapshot,
-          noteIdSnapshot
-        );
-
-        return { success: true, transcript, diarizationSessionId };
-      } catch (error) {
-        debugLogger.error("Meeting transcription stop error", { error: error.message });
-        return { success: false, error: error.message };
+      })();
+      try {
+        return await meetingTranscriptionStopPromise;
+      } finally {
+        meetingTranscriptionStopPromise = null;
       }
     });
 

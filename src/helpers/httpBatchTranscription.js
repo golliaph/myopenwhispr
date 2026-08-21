@@ -83,7 +83,7 @@ async function transcribeHttpBatchAudio({
 
   const fields = {};
   if (model) fields.model = model;
-  if (language) fields.language = language;
+  if (language && language !== "auto") fields.language = language;
   const { body, boundary } = buildMultipartBody(buffer, fileName, contentType, fields);
   const headers = {
     "Content-Type": `multipart/form-data; boundary=${boundary}`,

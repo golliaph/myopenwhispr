@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import reasoningService from "../services/ReasoningService";
 import { getSettings, selectResolvedNoteFormatting } from "./settingsStore";
-import { appendDictionarySuffix } from "../config/prompts";
+import { appendDictionarySuffix, appendLanguageInstruction } from "../config/prompts";
 import { generateNoteTitle } from "../utils/generateTitle";
 import { buildNoteFormattingOverrides } from "../helpers/noteFormattingOverrides";
 import type { ActionItem } from "../types/electron";
@@ -135,8 +135,9 @@ export function runBackgroundAction(
     try {
       const basePrompt = options.isMeetingNote ? MEETING_SYSTEM_PROMPT : BASE_SYSTEM_PROMPT;
       const providerOverrides = buildNoteFormattingOverrides(noteFormatting, options.isCloudMode);
+      const preferredLanguage = settings.preferredLanguage || "auto";
       const systemPrompt = appendDictionarySuffix(
-        basePrompt + action.prompt,
+        appendLanguageInstruction(basePrompt + action.prompt, preferredLanguage),
         options.isMeetingNote ? settings.customDictionary : undefined,
         settings.uiLanguage
       );
@@ -145,6 +146,7 @@ export function runBackgroundAction(
         temperature: 0.3,
         disableThinking: settings.noteFormattingDisableThinking,
         ...providerOverrides,
+        language: preferredLanguage,
       });
 
       if (cancelledFlags.get(noteId)) return;
