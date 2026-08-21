@@ -23,6 +23,9 @@ test("httpBatchAuthHeaders uses Bearer or Azure api-key", async () => {
   assert.deepEqual(httpBatchAuthHeaders({ scheme: "bearer" }, "sk-test"), {
     Authorization: "Bearer sk-test",
   });
+  assert.deepEqual(httpBatchAuthHeaders({ scheme: "bearer" }, "Bearer sk-test"), {
+    Authorization: "Bearer sk-test",
+  });
   assert.deepEqual(httpBatchAuthHeaders({ scheme: "azure-api-key" }, "azure-key"), {
     "api-key": "azure-key",
   });
@@ -50,16 +53,21 @@ test("transcribeHttpBatchAudio posts WAV with model, language, and Bearer auth",
   assert.equal(calls[0].url, "https://asr.example.com/v1/audio/transcriptions");
   assert.equal(calls[0].init.method, "POST");
   assert.equal(calls[0].init.headers.Authorization, "Bearer sk-custom");
-  assert.equal(calls[0].init.body instanceof FormData, true);
-  assert.equal(calls[0].init.body.get("model"), "whisper-1");
-  assert.equal(calls[0].init.body.get("language"), "en");
+  assert.match(calls[0].init.headers["Content-Type"], /^multipart\/form-data; boundary=/);
+  assert.equal(Buffer.isBuffer(calls[0].init.body), true);
+  const body = calls[0].init.body.toString("utf8");
+  assert.match(body, /name="model"/);
+  assert.match(body, /whisper-1/);
+  assert.match(body, /name="language"/);
+  assert.match(body, /\ben\b/);
 });
 
 test("transcribeHttpBatchAudio uses Azure api-key and allows a missing key", async () => {
   const { transcribeHttpBatchAudio } = await load();
   const calls = [];
   await transcribeHttpBatchAudio({
-    endpoint: "https://resource.cognitiveservices.azure.com/openai/deployments/my-whisper/audio/transcriptions",
+    endpoint:
+      "https://resource.cognitiveservices.azure.com/openai/deployments/my-whisper/audio/transcriptions",
     auth: { scheme: "azure-api-key", keyRef: "custom" },
     apiKey: "",
     model: "my-whisper",
@@ -69,11 +77,14 @@ test("transcribeHttpBatchAudio uses Azure api-key and allows a missing key", asy
       return jsonResponse({ text: "ok" });
     },
   });
-  assert.deepEqual(calls[0].init.headers, {});
+  assert.equal(calls[0].init.headers.Authorization, undefined);
+  assert.equal(calls[0].init.headers["api-key"], undefined);
+  assert.match(calls[0].init.headers["Content-Type"], /^multipart\/form-data; boundary=/);
 
   calls.length = 0;
   await transcribeHttpBatchAudio({
-    endpoint: "https://resource.cognitiveservices.azure.com/openai/deployments/my-whisper/audio/transcriptions",
+    endpoint:
+      "https://resource.cognitiveservices.azure.com/openai/deployments/my-whisper/audio/transcriptions",
     auth: { scheme: "azure-api-key", keyRef: "custom" },
     apiKey: "azure-secret",
     model: "my-whisper",

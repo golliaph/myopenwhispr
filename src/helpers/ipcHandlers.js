@@ -6656,10 +6656,16 @@ class IPCHandlers {
       try {
         let result;
         if (meetingLocalProvider === "custom") {
+          const apiKey = this.environmentManager.getCustomTranscriptionKey();
+          debugLogger.debug("Custom meeting STT chunk", {
+            endpoint: meetingHttpBatchRoute?.endpoint,
+            model: meetingHttpBatchRoute?.model || meetingLocalModel,
+            hasApiKey: Boolean(apiKey && String(apiKey).trim()),
+          });
           result = await transcribeHttpBatchAudio({
             endpoint: meetingHttpBatchRoute?.endpoint,
             auth: meetingHttpBatchRoute?.auth,
-            apiKey: this.environmentManager.getCustomTranscriptionKey(),
+            apiKey,
             model: meetingHttpBatchRoute?.model || meetingLocalModel,
             language: meetingHttpBatchRoute?.language || meetingLocalLanguage,
             buffer: wav,
