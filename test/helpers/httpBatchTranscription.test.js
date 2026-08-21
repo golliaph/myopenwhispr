@@ -114,6 +114,27 @@ test("transcribeHttpBatchAudio surfaces HTTP errors", async () => {
   );
 });
 
+test("transcribeHttpBatchAudio omits language when it is unset or auto", async () => {
+  const { transcribeHttpBatchAudio } = await load();
+  for (const language of [undefined, "", "auto"]) {
+    const calls = [];
+    await transcribeHttpBatchAudio({
+      endpoint: "https://asr.example.com/v1/audio/transcriptions",
+      auth: { scheme: "bearer" },
+      apiKey: "sk",
+      model: "whisper-1",
+      language,
+      buffer: Buffer.from("RIFF"),
+      fetchFn: async (_url, init) => {
+        calls.push(init);
+        return jsonResponse({ text: "ok" });
+      },
+    });
+    const body = calls[0].body.toString("utf8");
+    assert.equal(body.includes('name="language"'), false, `language=${language}`);
+  }
+});
+
 test("resolveCustomMeetingBatchRoute builds an OpenAI-compatible transcription URL", async () => {
   const { resolveCustomMeetingBatchRoute } = await load();
   const route = await resolveCustomMeetingBatchRoute({
@@ -127,6 +148,16 @@ test("resolveCustomMeetingBatchRoute builds an OpenAI-compatible transcription U
   assert.equal(route.model, "fast-whisper");
   assert.equal(route.language, "ru");
   assert.deepEqual(route.auth, { scheme: "bearer", keyRef: "custom" });
+});
+
+test("resolveCustomMeetingBatchRoute drops auto language so Whisper can detect it", async () => {
+  const { resolveCustomMeetingBatchRoute } = await load();
+  const route = await resolveCustomMeetingBatchRoute({
+    model: "fast-whisper",
+    baseUrl: "https://asr.example.com/v1",
+    language: "auto",
+  });
+  assert.equal(route.language, undefined);
 });
 
 test("resolveCustomMeetingBatchRoute fails closed on an empty or public-http URL", async () => {

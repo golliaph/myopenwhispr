@@ -2,9 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createRendererServer, installBrowserGlobals } = require("../lib/rendererTestHarness");
 
-// A stop keeps its segment listeners attached past the stop IPC so the final
-// flush still lands in the store. That flush can outlive the session: the user
-// can start the next meeting while the previous stop is still awaiting main.
+// Start waits for an in-flight stop so leftover 5s custom-STT clips drain onto
+// the previous note instead of leaking into the next meeting.
 function createMeetingApiHarness() {
   const segmentHandlers = [];
   const removedHandlers = new Set();
@@ -64,7 +63,7 @@ function emitFinal(handler, text) {
   handler({ text, source: "mic", type: "final", timestamp: Date.now() });
 }
 
-test("a restart during a pending stop keeps the new session's listeners and state", async (t) => {
+test("a restart waits for stop so a previous meeting's tail cannot land in the next one", async (t) => {
   const harness = createMeetingApiHarness();
   installBrowserGlobals(t, {
     window: {
@@ -94,8 +93,6 @@ test("a restart during a pending stop keeps the new session's listeners and stat
   const { startRecording, stopRecording, useMeetingRecordingStore } = await vite.ssrLoadModule(
     "/stores/meetingRecordingStore.ts"
   );
-  // A failed assertion must not leave the transcript persist interval running,
-  // or the test runner never exits.
   t.after(async () => {
     const trailingStop = stopRecording();
     await harness.releaseStop({ required: false });
@@ -107,25 +104,30 @@ test("a restart during a pending stop keeps the new session's listeners and stat
   emitFinal(firstHandler, "first meeting");
 
   const pendingStop = stopRecording();
-  assert.equal(await startRecording({ noteId: 2, noteTitle: "Second", folderId: null }), true);
-  const secondHandler = harness.segmentHandlers.at(-1);
-  assert.notEqual(secondHandler, firstHandler);
-  emitFinal(secondHandler, "second meeting");
-
-  emitFinal(firstHandler, "late tail from the first meeting");
+  const pendingStart = startRecording({ noteId: 2, noteTitle: "Second", folderId: null });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(
+    useMeetingRecordingStore.getState().recordingNoteId,
+    1,
+    "the next start must wait until leftover clips from the previous stop are drained"
+  );
 
   await harness.releaseStop();
   await pendingStop;
+  assert.equal(await pendingStart, true);
+  const secondHandler = harness.segmentHandlers.at(-1);
+  assert.notEqual(secondHandler, firstHandler);
+  emitFinal(secondHandler, "second meeting");
+  emitFinal(firstHandler, "late tail from the first meeting");
 
   const state = useMeetingRecordingStore.getState();
   assert.equal(state.recordingNoteId, 2);
-  assert.equal(state.isRecording, true, "the restarted session must survive the previous stop");
+  assert.equal(state.isRecording, true);
   assert.deepEqual(
     state.segments.map((segment) => segment.text),
     ["second meeting"],
-    "neither the previous session's tail nor its stop transcript may leak into the new session"
+    "the previous meeting's tail must not appear in the new session"
   );
-  assert.equal(state.transcript.includes("stopped transcript"), false);
   assert.equal(
     harness.removedHandlers.has(firstHandler),
     true,
@@ -137,9 +139,9 @@ test("a restart during a pending stop keeps the new session's listeners and stat
     "the stop must not release the restarted session's listener"
   );
   assert.deepEqual(
-    harness.noteWrites,
-    [],
-    "a superseded stop must not persist over the new session's note"
+    harness.noteWrites.map((write) => write.noteId),
+    [1],
+    "the previous stop persists its own note before the next meeting starts"
   );
 
   const finalStop = stopRecording();
@@ -147,7 +149,6 @@ test("a restart during a pending stop keeps the new session's listeners and stat
   await finalStop;
   assert.deepEqual(
     harness.noteWrites.map((write) => write.noteId),
-    [2],
-    "the owning stop still persists its transcript"
+    [1, 2]
   );
 });

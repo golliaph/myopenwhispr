@@ -213,7 +213,8 @@ export function useChatStreaming({
       const combinedContext = [noteContextRef.current, ragContext].filter(Boolean).join("\n\n");
       const systemPrompt = getAgentSystemPrompt(
         registry?.getAll().map((t) => t.name),
-        combinedContext || undefined
+        combinedContext || undefined,
+        settings.preferredLanguage
       );
 
       const llmMessages = [

@@ -435,10 +435,10 @@ let recentSystemSpeaker: RecentSystemSpeaker | null = null;
 let speakerLocks: Map<string, string> = new Map();
 let pushConfigTimeout: ReturnType<typeof setTimeout> | null = null;
 let transcriptPersistInterval: ReturnType<typeof setInterval> | null = null;
-// Bumped per start. A stop finishes asynchronously (stop IPC + final flush), so
-// a restart can install a new session before the previous stop is done; both
-// compare against this to only ever touch their own listeners and state.
+// Bumped per start. Late IPC from a previous stop (final flush, speaker
+// events) must not land in the next meeting; start also waits for stop.
 let sessionGeneration = 0;
+let stopRecordingInFlight: Promise<StopRecordingResult> | null = null;
 
 export const useMeetingRecordingStore = create<MeetingRecordingState>()(() => ({
   isRecording: false,
@@ -818,6 +818,7 @@ export interface StartRecordingArgs {
 }
 
 export async function startRecording(args: StartRecordingArgs): Promise<boolean> {
+  if (stopRecordingInFlight) await stopRecordingInFlight;
   if (isRecordingFlag || isStartingFlag) return true;
   if (!isTranscriptionContextAllowed(usePolicyStore.getState(), getSettings(), "meeting")) {
     logger.warn("Meeting recording blocked by workspace policy", {}, "meeting");
@@ -1391,73 +1392,86 @@ export interface StopRecordingResult {
 }
 
 export async function stopRecording(): Promise<StopRecordingResult> {
+  if (stopRecordingInFlight) return stopRecordingInFlight;
   if (!isRecordingFlag) {
     return { diarizationSessionId: null };
   }
 
-  // Segment listeners stay attached past the stop IPC so its final flush still
-  // lands in the store. That makes this stop outlive its own session: a restart
-  // during the awaits below owns the store and the listeners it registers, so
-  // everything after this point is scoped to what this stop started with.
-  const stoppedListeners = ipcCleanups;
-  ipcCleanups = [];
-  const stoppedGeneration = sessionGeneration;
-  const stillOwnsSession = () => sessionGeneration === stoppedGeneration;
+  const run = (async (): Promise<StopRecordingResult> => {
+    // Segment listeners stay attached past the stop IPC so its final flush still
+    // lands in the store. Start waits for this function, so a new meeting cannot
+    // begin until leftover 5s custom-STT clips have been drained.
+    const stoppedListeners = ipcCleanups;
+    ipcCleanups = [];
+    const stoppedGeneration = sessionGeneration;
+    const stillOwnsSession = () => sessionGeneration === stoppedGeneration;
 
-  isRecordingFlag = false;
-  isStartingFlag = false;
-  isPrepared = false;
-  stopTranscriptPersistLoop();
-  clearPendingConfigPush();
-  useMeetingRecordingStore.setState({
-    isRecording: false,
-    isTranscribing: false,
-    recordingStartedAt: null,
-  });
-
-  await cleanupCapture();
-
-  let diarizationSessionId: string | null = null;
-  try {
-    const result = await window.electronAPI?.meetingTranscriptionStop?.();
-    if (result?.diarizationSessionId) {
-      diarizationSessionId = result.diarizationSessionId;
-      if (stillOwnsSession()) {
-        useMeetingRecordingStore.setState({ diarizationSessionId });
-      }
-    }
-    if (stillOwnsSession()) {
-      if (result?.success && result.transcript) {
-        useMeetingRecordingStore.setState({ transcript: result.transcript });
-      } else if (result?.error) {
-        reportMeetingError(result.error);
-      }
-    }
-  } catch (err) {
-    if (stillOwnsSession()) reportMeetingError((err as Error).message);
-    logger.error("Meeting transcription stop failed", { error: (err as Error).message }, "meeting");
-  }
-
-  // Finals from stop are sent before the invoke returns, but the renderer may
-  // process those events after this await — wait one flush, then persist.
-  await new Promise((resolve) => {
-    window.setTimeout(resolve, MEETING_STOP_FLUSH_TIMEOUT_MS);
-  });
-  releaseSessionListeners(stoppedListeners);
-
-  if (stillOwnsSession()) {
-    persistLiveTranscript();
+    isRecordingFlag = false;
+    isStartingFlag = false;
+    isPrepared = false;
+    stopTranscriptPersistLoop();
+    clearPendingConfigPush();
     useMeetingRecordingStore.setState({
-      micPartial: "",
-      systemPartial: "",
-      systemPartialSpeakerId: null,
-      systemPartialSpeakerName: null,
-      currentMicLevel: 0,
+      isRecording: false,
+      isTranscribing: false,
+      recordingStartedAt: null,
     });
-  }
 
-  logger.info("Meeting transcription stopped", {}, "meeting");
-  return { diarizationSessionId };
+    await cleanupCapture();
+
+    let diarizationSessionId: string | null = null;
+    try {
+      const result = await window.electronAPI?.meetingTranscriptionStop?.();
+      if (result?.diarizationSessionId) {
+        diarizationSessionId = result.diarizationSessionId;
+        if (stillOwnsSession()) {
+          useMeetingRecordingStore.setState({ diarizationSessionId });
+        }
+      }
+      if (stillOwnsSession()) {
+        if (result?.success && result.transcript) {
+          useMeetingRecordingStore.setState({ transcript: result.transcript });
+        } else if (result?.error) {
+          reportMeetingError(result.error);
+        }
+      }
+    } catch (err) {
+      if (stillOwnsSession()) reportMeetingError((err as Error).message);
+      logger.error(
+        "Meeting transcription stop failed",
+        { error: (err as Error).message },
+        "meeting"
+      );
+    }
+
+    // Finals from stop are sent before the invoke returns, but the renderer may
+    // process those events after this await — wait one flush, then persist.
+    await new Promise((resolve) => {
+      window.setTimeout(resolve, MEETING_STOP_FLUSH_TIMEOUT_MS);
+    });
+    releaseSessionListeners(stoppedListeners);
+
+    if (stillOwnsSession()) {
+      persistLiveTranscript();
+      useMeetingRecordingStore.setState({
+        micPartial: "",
+        systemPartial: "",
+        systemPartialSpeakerId: null,
+        systemPartialSpeakerName: null,
+        currentMicLevel: 0,
+      });
+    }
+
+    logger.info("Meeting transcription stopped", {}, "meeting");
+    return { diarizationSessionId };
+  })();
+
+  stopRecordingInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (stopRecordingInFlight === run) stopRecordingInFlight = null;
+  }
 }
 
 export function lockSpeaker(speakerId: string, displayName: string): void {

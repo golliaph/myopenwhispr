@@ -1,7 +1,7 @@
 import i18n, { normalizeUiLanguage } from "../../i18n";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { en as enPrompts } from "../../locales/prompts";
-import { getLanguageInstruction } from "../../utils/languageSupport";
+import { appendLanguageInstruction } from "../../utils/languageSupport";
 import { PROMPT_KINDS, type PromptKind } from "./registry";
 
 export { PROMPT_KINDS, PROMPT_KIND_LIST, type PromptKind } from "./registry";
@@ -66,8 +66,9 @@ function applySubstitutions(template: string, opts: ResolvePromptOptions): strin
     prompt = prompt.replace(/\{\{targetLanguage\}\}/g, opts.targetLanguageLabel);
   }
 
-  const langInstruction = getLanguageInstruction(opts.language);
-  if (langInstruction) prompt += "\n\n" + langInstruction;
-
-  return appendDictionarySuffix(prompt, opts.customDictionary, opts.uiLanguage);
+  return appendDictionarySuffix(
+    appendLanguageInstruction(prompt, opts.language),
+    opts.customDictionary,
+    opts.uiLanguage
+  );
 }
