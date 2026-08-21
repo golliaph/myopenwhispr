@@ -195,6 +195,8 @@ interface NoteEditorProps {
   onCreateFolderAndMove?: (noteId: number, folderName: string) => void;
   /** Cancels the owner's debounced autosaves before an external copy is applied. */
   onCancelPendingSaves?: (noteId: number) => void;
+  /** False when Notes is kept mounted but hidden (Control Panel nav during recording). */
+  isActive?: boolean;
 }
 
 export default function NoteEditor({
@@ -226,6 +228,7 @@ export default function NoteEditor({
   onMoveToFolder,
   onCreateFolderAndMove,
   onCancelPendingSaves,
+  isActive = true,
 }: NoteEditorProps) {
   const { t } = useTranslation();
   const [viewMode, setViewMode] = useState<MeetingViewMode>(() =>
@@ -500,10 +503,12 @@ export default function NoteEditor({
         if (titleRef.current && titleRef.current.textContent !== note.title) {
           titleRef.current.textContent = note.title || "";
         }
-        editorRef.current?.commands.focus();
+        if (isActive) {
+          editorRef.current?.commands.focus();
+        }
       });
     }
-  }, [enhancement, isRecording, note.id, note.title, note.transcript, scheduleUiUpdate]);
+  }, [enhancement, isActive, isRecording, note.id, note.title, note.transcript, scheduleUiUpdate]);
 
   useEffect(() => {
     window.electronAPI?.getSpeakerMappings?.(note.id).then((mappings) => {

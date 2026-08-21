@@ -40,6 +40,7 @@ import {
 import { parseTranscriptSegments } from "../utils/parseTranscriptSegments";
 import { resolveDiarizationTarget, selectBaseSegments } from "../utils/diarizationCompletion";
 import { createSerialQueue } from "../utils/serialQueue";
+import { shouldResumeMeetingAudioContext } from "../lib/meetingAudioContext";
 
 export interface TranscriptSegment {
   id: string;
@@ -96,10 +97,13 @@ interface MeetingRecordingState {
   currentMicLevel: number;
   micCaptureStatus: "inactive" | "active" | "reconnecting" | "unavailable";
   windowWidth: number;
+  /** Wall-clock start of the current session; timer UIs derive elapsed from this. */
+  recordingStartedAt: number | null;
 }
 
 const MEETING_AUDIO_BUFFER_SIZE = 800;
 const MEETING_STOP_FLUSH_TIMEOUT_MS = 50;
+const MEETING_TRANSCRIPT_PERSIST_MS = 30_000;
 const MEETING_MIC_PRIMARY_AUDIO_CONSTRAINTS = {
   echoCancellation: false,
   noiseSuppression: false,
@@ -373,6 +377,8 @@ const createAudioPipeline = async ({
   processor.connect(silentGain);
   silentGain.connect(context.destination);
 
+  watchMeetingAudioContext(context);
+
   return { source, processor };
 };
 
@@ -428,6 +434,11 @@ let systemPartialSpeakerIdValue: string | null = null;
 let recentSystemSpeaker: RecentSystemSpeaker | null = null;
 let speakerLocks: Map<string, string> = new Map();
 let pushConfigTimeout: ReturnType<typeof setTimeout> | null = null;
+let transcriptPersistInterval: ReturnType<typeof setInterval> | null = null;
+// Bumped per start. A stop finishes asynchronously (stop IPC + final flush), so
+// a restart can install a new session before the previous stop is done; both
+// compare against this to only ever touch their own listeners and state.
+let sessionGeneration = 0;
 
 export const useMeetingRecordingStore = create<MeetingRecordingState>()(() => ({
   isRecording: false,
@@ -452,6 +463,7 @@ export const useMeetingRecordingStore = create<MeetingRecordingState>()(() => ({
   currentMicLevel: 0,
   micCaptureStatus: "inactive",
   windowWidth: typeof window !== "undefined" ? window.innerWidth : SIDE_PANEL_BREAKPOINT_PX,
+  recordingStartedAt: null,
 }));
 
 function reportMeetingError(error: string, extra: Partial<MeetingRecordingState> = {}): void {
@@ -655,7 +667,49 @@ function assignProvisionalSpeaker(segment: TranscriptSegment): TranscriptSegment
   });
 }
 
-async function cleanup(): Promise<void> {
+function resumeMeetingCaptureContexts() {
+  if (!isRecordingFlag) return;
+  resumeMeetingAudioContext(micContext);
+  resumeMeetingAudioContext(systemContext);
+}
+
+function resumeMeetingAudioContext(ctx: AudioContext | null) {
+  if (!ctx || !shouldResumeMeetingAudioContext(ctx.state, isRecordingFlag)) return;
+  ctx.resume().catch(() => {});
+}
+
+function watchMeetingAudioContext(ctx: AudioContext) {
+  ctx.addEventListener("statechange", () => resumeMeetingAudioContext(ctx));
+}
+
+function persistLiveTranscript() {
+  const { recordingNoteId, segments, transcript } = useMeetingRecordingStore.getState();
+  if (!recordingNoteId) return;
+  const text = segments.length > 0 ? serializeTranscriptSegments(segments) : transcript;
+  if (!text) return;
+  void window.electronAPI
+    ?.updateNote?.(recordingNoteId, { transcript: text })
+    .catch((err: unknown) => {
+      logger.warn(
+        "Failed to persist meeting transcript",
+        { error: (err as Error).message },
+        "meeting"
+      );
+    });
+}
+
+function startTranscriptPersistLoop() {
+  stopTranscriptPersistLoop();
+  transcriptPersistInterval = setInterval(persistLiveTranscript, MEETING_TRANSCRIPT_PERSIST_MS);
+}
+
+function stopTranscriptPersistLoop() {
+  if (!transcriptPersistInterval) return;
+  clearInterval(transcriptPersistInterval);
+  transcriptPersistInterval = null;
+}
+
+async function cleanupCapture(): Promise<void> {
   micRecovery?.stop();
   micRecovery = null;
   await flushAndDisconnectProcessor(micProcessor);
@@ -690,15 +744,26 @@ async function cleanup(): Promise<void> {
     await systemContext?.close();
   } catch {}
   systemContext = null;
+}
 
-  ipcCleanups.forEach((fn) => fn());
-  ipcCleanups = [];
+function releaseSessionListeners(listeners: Array<() => void>): void {
+  listeners.forEach((fn) => fn());
+}
+
+function clearPendingConfigPush(): void {
   // A debounced config push firing after stop would repopulate the session
   // config main just cleared, leaking this session's count into the next one.
-  if (pushConfigTimeout) {
-    clearTimeout(pushConfigTimeout);
-    pushConfigTimeout = null;
-  }
+  if (!pushConfigTimeout) return;
+  clearTimeout(pushConfigTimeout);
+  pushConfigTimeout = null;
+}
+
+async function cleanup(): Promise<void> {
+  stopTranscriptPersistLoop();
+  await cleanupCapture();
+  releaseSessionListeners(ipcCleanups);
+  ipcCleanups = [];
+  clearPendingConfigPush();
   isPrepared = false;
   isRecordingFlag = false;
   isStartingFlag = false;
@@ -760,6 +825,8 @@ export async function startRecording(args: StartRecordingArgs): Promise<boolean>
     return false;
   }
   isStartingFlag = true;
+  const generation = ++sessionGeneration;
+  const ownsSession = () => sessionGeneration === generation;
 
   const initialEnabled =
     args.diarizationEnabled ??
@@ -814,6 +881,7 @@ export async function startRecording(args: StartRecordingArgs): Promise<boolean>
     completedDiarization: null,
     error: null,
     micCaptureStatus: "inactive",
+    recordingStartedAt: Date.now(),
   });
 
   isRecordingFlag = true;
@@ -893,6 +961,7 @@ export async function startRecording(args: StartRecordingArgs): Promise<boolean>
       reportMeetingError(startResult?.error || "Failed to start meeting transcription", {
         isRecording: false,
         isTranscribing: false,
+        recordingStartedAt: null,
       });
       stopMediaStream(micResult);
       stopMediaStream(systemCaptureResult.stream);
@@ -927,7 +996,7 @@ export async function startRecording(args: StartRecordingArgs): Promise<boolean>
           ? "No microphone is available and system audio capture is unsupported on this device."
           : systemCaptureError?.message ||
               "No microphone is available and system audio capture could not be started.",
-        { isRecording: false, isTranscribing: false }
+        { isRecording: false, isTranscribing: false, recordingStartedAt: null }
       );
       await window.electronAPI?.meetingTranscriptionStop?.();
       isRecordingFlag = false;
@@ -942,6 +1011,9 @@ export async function startRecording(args: StartRecordingArgs): Promise<boolean>
         type: "partial" | "final" | "retract";
         timestamp?: number;
       }) => {
+        // Finals still arriving from a previous stop must not land in the
+        // session a restart installed in the meantime.
+        if (!ownsSession()) return;
         if (data.type === "retract") {
           const next = useMeetingRecordingStore
             .getState()
@@ -1032,6 +1104,7 @@ export async function startRecording(args: StartRecordingArgs): Promise<boolean>
     if (segmentCleanup) ipcCleanups.push(segmentCleanup);
 
     const speakerCleanup = window.electronAPI?.onMeetingSpeakerIdentified?.((data) => {
+      if (!ownsSession()) return;
       reserveSpeakerIndex(data.speakerId);
       setSystemPartialSpeakerIdentity(data.speakerId, data.displayName ?? null);
       rememberSystemSpeaker(data.speakerId, data.displayName ?? null, false, data.endTime);
@@ -1050,6 +1123,7 @@ export async function startRecording(args: StartRecordingArgs): Promise<boolean>
     if (speakerCleanup) ipcCleanups.push(speakerCleanup);
 
     const mergeCleanup = window.electronAPI?.onMeetingSpeakersMerged?.((merges) => {
+      if (!ownsSession()) return;
       let next = useMeetingRecordingStore.getState().segments;
       for (const { keep, remove, displayName } of merges) {
         next = next.map((seg) => {
@@ -1090,12 +1164,14 @@ export async function startRecording(args: StartRecordingArgs): Promise<boolean>
     if (mergeCleanup) ipcCleanups.push(mergeCleanup);
 
     const errorCleanup = window.electronAPI?.onMeetingTranscriptionError?.((err) => {
+      if (!ownsSession()) return;
       reportMeetingError(err);
       logger.error("Meeting transcription stream error", { error: err }, "meeting");
     });
     if (errorCleanup) ipcCleanups.push(errorCleanup);
 
     const fatalErrorCleanup = window.electronAPI?.onMeetingTranscriptionFatalError?.((err) => {
+      if (!ownsSession()) return;
       reportMeetingError(err);
       logger.error(
         "Meeting transcription stopped after connection loss",
@@ -1110,6 +1186,7 @@ export async function startRecording(args: StartRecordingArgs): Promise<boolean>
     // (never for a count set explicitly via the stepper — main skips those).
     const speakerConfigCleanup = window.electronAPI?.onMeetingSessionSpeakerConfigUpdated?.(
       (config) => {
+        if (!ownsSession()) return;
         const clamped = Math.max(1, Math.min(MAX_SPEAKER_COUNT, config.expectedCount));
         useMeetingRecordingStore.setState({ sessionExpectedCount: clamped });
       }
@@ -1288,6 +1365,7 @@ export async function startRecording(args: StartRecordingArgs): Promise<boolean>
       },
       "meeting"
     );
+    startTranscriptPersistLoop();
     return true;
   } catch (err) {
     logger.error(
@@ -1299,6 +1377,7 @@ export async function startRecording(args: StartRecordingArgs): Promise<boolean>
       error: (err as Error).message,
       isRecording: false,
       isTranscribing: false,
+      recordingStartedAt: null,
     });
     isRecordingFlag = false;
     isStartingFlag = false;
@@ -1316,36 +1395,66 @@ export async function stopRecording(): Promise<StopRecordingResult> {
     return { diarizationSessionId: null };
   }
 
+  // Segment listeners stay attached past the stop IPC so its final flush still
+  // lands in the store. That makes this stop outlive its own session: a restart
+  // during the awaits below owns the store and the listeners it registers, so
+  // everything after this point is scoped to what this stop started with.
+  const stoppedListeners = ipcCleanups;
+  ipcCleanups = [];
+  const stoppedGeneration = sessionGeneration;
+  const stillOwnsSession = () => sessionGeneration === stoppedGeneration;
+
   isRecordingFlag = false;
   isStartingFlag = false;
-  useMeetingRecordingStore.setState({ isRecording: false, isTranscribing: false });
+  isPrepared = false;
+  stopTranscriptPersistLoop();
+  clearPendingConfigPush();
+  useMeetingRecordingStore.setState({
+    isRecording: false,
+    isTranscribing: false,
+    recordingStartedAt: null,
+  });
 
-  await cleanup();
+  await cleanupCapture();
 
   let diarizationSessionId: string | null = null;
   try {
     const result = await window.electronAPI?.meetingTranscriptionStop?.();
     if (result?.diarizationSessionId) {
       diarizationSessionId = result.diarizationSessionId;
-      useMeetingRecordingStore.setState({ diarizationSessionId });
+      if (stillOwnsSession()) {
+        useMeetingRecordingStore.setState({ diarizationSessionId });
+      }
     }
-    if (result?.success && result.transcript) {
-      useMeetingRecordingStore.setState({ transcript: result.transcript });
-    } else if (result?.error) {
-      reportMeetingError(result.error);
+    if (stillOwnsSession()) {
+      if (result?.success && result.transcript) {
+        useMeetingRecordingStore.setState({ transcript: result.transcript });
+      } else if (result?.error) {
+        reportMeetingError(result.error);
+      }
     }
   } catch (err) {
-    reportMeetingError((err as Error).message);
+    if (stillOwnsSession()) reportMeetingError((err as Error).message);
     logger.error("Meeting transcription stop failed", { error: (err as Error).message }, "meeting");
   }
 
-  useMeetingRecordingStore.setState({
-    micPartial: "",
-    systemPartial: "",
-    systemPartialSpeakerId: null,
-    systemPartialSpeakerName: null,
-    currentMicLevel: 0,
+  // Finals from stop are sent before the invoke returns, but the renderer may
+  // process those events after this await — wait one flush, then persist.
+  await new Promise((resolve) => {
+    window.setTimeout(resolve, MEETING_STOP_FLUSH_TIMEOUT_MS);
   });
+  releaseSessionListeners(stoppedListeners);
+
+  if (stillOwnsSession()) {
+    persistLiveTranscript();
+    useMeetingRecordingStore.setState({
+      micPartial: "",
+      systemPartial: "",
+      systemPartialSpeakerId: null,
+      systemPartialSpeakerName: null,
+      currentMicLevel: 0,
+    });
+  }
 
   logger.info("Meeting transcription stopped", {}, "meeting");
   return { diarizationSessionId };
@@ -1490,6 +1599,15 @@ if (typeof window !== "undefined") {
       useMeetingRecordingStore.setState({ windowWidth: window.innerWidth });
     }, 60);
   });
+
+  // Chromium suspends the capture AudioContexts when the Control Panel is
+  // backgrounded or occluded, which silently stops the PCM worklets.
+  window.addEventListener("focus", resumeMeetingCaptureContexts);
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") resumeMeetingCaptureContexts();
+    });
+  }
 }
 
 export function useIsNarrowWindow(): boolean {

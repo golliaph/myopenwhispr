@@ -68,6 +68,7 @@ import BackgroundActionToastListener from "./notes/BackgroundActionToastListener
 import SpaceSyncToastListener from "./notes/SpaceSyncToastListener";
 import { syncService } from "../services/SyncService.js";
 import { shouldKeepChatViewMounted } from "../lib/chatViewKeepAlive";
+import { shouldKeepPersonalNotesViewMounted } from "../lib/personalNotesViewKeepAlive";
 import logger from "../utils/logger";
 import AcceptInvitationModal from "./AcceptInvitationModal";
 import JoinYourTeamModal from "./JoinYourTeamModal";
@@ -139,6 +140,7 @@ export default function ControlPanel({ initialSettingsSection }: ControlPanelPro
     isMeetingMode || (isNarrowWindow && activeView === "personal-notes" && activeNoteId != null);
   const recordingNoteId = useMeetingRecordingStore((s) => s.recordingNoteId);
   const recordingFolderId = useMeetingRecordingStore((s) => s.recordingFolderId);
+  const isMeetingRecording = useMeetingRecordingStore((s) => s.isRecording);
   const [meetingRecordingRequest, setMeetingRecordingRequest] = useState<{
     noteId: number;
     folderId: number;
@@ -203,6 +205,11 @@ export default function ControlPanel({ initialSettingsSection }: ControlPanelPro
   if (keepChatMounted !== hasMountedChat) {
     setHasMountedChat(keepChatMounted);
   }
+  const isNotesActive = activeView === "personal-notes";
+  const keepNotesMounted = shouldKeepPersonalNotesViewMounted({
+    activeViewIsNotes: isNotesActive,
+    isRecording: isMeetingRecording,
+  });
   useEffect(() => {
     if (!isControlPanelViewAllowed(activeView, agentAllowedByPolicy, policyActionsAllowed)) {
       setActiveView("home");
@@ -1205,19 +1212,26 @@ export default function ControlPanel({ initialSettingsSection }: ControlPanelPro
                 </div>
               </Suspense>
             )}
-            {activeView === "personal-notes" && (
+            {keepNotesMounted && (
               <Suspense fallback={null}>
-                <PersonalNotesView
-                  onOpenSettings={(section) => {
-                    setSettingsSection(section);
-                    setShowSettings(true);
-                  }}
-                  onOpenSearch={() => setShowSearch(true)}
-                  meetingRecordingRequest={meetingRecordingRequest}
-                  onMeetingRecordingRequestHandled={handleMeetingRecordingRequestHandled}
-                  invitationEntry={invitationNotesEntry}
-                  onInvitationEntryHandled={() => setInvitationNotesEntry(null)}
-                />
+                <div
+                  className={isNotesActive ? "h-full" : "hidden"}
+                  inert={!isNotesActive}
+                  aria-hidden={!isNotesActive}
+                >
+                  <PersonalNotesView
+                    isActive={isNotesActive}
+                    onOpenSettings={(section) => {
+                      setSettingsSection(section);
+                      setShowSettings(true);
+                    }}
+                    onOpenSearch={() => setShowSearch(true)}
+                    meetingRecordingRequest={meetingRecordingRequest}
+                    onMeetingRecordingRequestHandled={handleMeetingRecordingRequestHandled}
+                    invitationEntry={invitationNotesEntry}
+                    onInvitationEntryHandled={() => setInvitationNotesEntry(null)}
+                  />
+                </div>
               </Suspense>
             )}
             {activeView === "dictionary" && (
