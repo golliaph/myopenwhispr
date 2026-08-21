@@ -3224,6 +3224,7 @@
     "noMoreMeetings": "今日の予定はありません",
     "now": "進行中",
     "join": "参加",
+    "openEvent": "予定を開く",
     "untitledEvent": "無題のイベント",
     "systemAudioRequired": "他の参加者の音声を録音するには、システムオーディオの権限が必要です。",
     "openSettings": "システム設定を開く",

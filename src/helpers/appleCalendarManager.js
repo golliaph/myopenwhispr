@@ -2,7 +2,11 @@ const { spawn } = require("child_process");
 const { app } = require("electron");
 const debugLogger = require("./debugLogger");
 const { resolveBundledBinary } = require("./binaryResolver");
-const { extractMeetingUrl } = require("./meetingJoinUrl");
+const {
+  extractMeetingUrl,
+  extractYandexCalendarEventUrl,
+  isTelemostJoinUrl,
+} = require("./meetingJoinUrl");
 const { broadcastToWindows } = require("./windowBroadcast");
 const { FOCUS_SYNC_THROTTLE_MS } = require("./calendarSyncInterval");
 
@@ -301,6 +305,11 @@ class AppleCalendarManager {
 
   _mapEvent(event) {
     const attendees = event.attendees || [];
+    const urlCandidates = [event.url, event.location, ...(event.notes_urls || [])];
+    const hangout_link =
+      extractMeetingUrl(urlCandidates) ??
+      // Generic fallback only for the event's own URL field
+      (event.url?.startsWith("https://") ? event.url : null);
     return {
       id: event.id,
       calendar_id: event.calendar_id,
@@ -310,10 +319,10 @@ class AppleCalendarManager {
       end_time: event.end,
       is_all_day: event.is_all_day,
       status: event.status,
-      hangout_link:
-        extractMeetingUrl([event.url, event.location, ...(event.notes_urls || [])]) ??
-        // Generic fallback only for the event's own URL field
-        (event.url?.startsWith("https://") ? event.url : null),
+      hangout_link,
+      html_link: isTelemostJoinUrl(hangout_link)
+        ? extractYandexCalendarEventUrl(urlCandidates)
+        : null,
       conference_data: null,
       organizer_email: event.organizer_email || null,
       attendees_count: attendees.length,
