@@ -22,7 +22,6 @@ import {
 import { cn } from "../lib/utils";
 import logger from "../../utils/logger";
 import { parseTranscriptSegments } from "../../utils/parseTranscriptSegments";
-import { serializeTranscriptSegments } from "../../utils/transcriptSpeakerState";
 import { isExplicitSpeakerCount, resolveExpectedSpeakerCount } from "../../utils/participants";
 import {
   useNotes,
@@ -96,6 +95,7 @@ interface PendingEnhancedSave extends PendingEnhancedSnapshot {
 type PendingSaveReason = "switch" | "overview" | "unmount";
 
 interface PersonalNotesViewProps {
+  isActive?: boolean;
   onOpenSettings?: (section: string) => void;
   onOpenSearch?: () => void;
   meetingRecordingRequest?: {
@@ -109,6 +109,7 @@ interface PersonalNotesViewProps {
 }
 
 export default function PersonalNotesView({
+  isActive = true,
   onOpenSettings,
   onOpenSearch,
   meetingRecordingRequest,
@@ -628,7 +629,8 @@ export default function PersonalNotesView({
   );
 
   useEffect(() => {
-    if (!meetingRecordingRequest || activeNoteId !== meetingRecordingRequest.noteId) return;
+    if (!isActive || !meetingRecordingRequest || activeNoteId !== meetingRecordingRequest.noteId)
+      return;
     const note = activeNote?.id === meetingRecordingRequest.noteId ? activeNote : null;
     const seedSegments = note?.transcript ? parseTranscriptSegments(note.transcript) : [];
     void handleMeetingRecordingRequest({
@@ -654,40 +656,13 @@ export default function PersonalNotesView({
         "meeting"
       );
     });
-  }, [meetingRecordingRequest, activeNoteId, activeNote, onMeetingRecordingRequestHandled]);
-
-  const prevTranscribingRef = useRef(false);
-
-  useEffect(() => {
-    if (prevTranscribingRef.current && !isTranscribing) {
-      const { transcript: realtimeTranscript, segments: realtimeSegments } =
-        useMeetingRecordingStore.getState();
-      const transcript =
-        realtimeSegments.length > 0
-          ? serializeTranscriptSegments(realtimeSegments)
-          : realtimeTranscript;
-
-      if (recordingNoteId && transcript) {
-        window.electronAPI.updateNote(recordingNoteId, { transcript });
-      }
-    }
-    prevTranscribingRef.current = isTranscribing;
-  }, [isTranscribing, recordingNoteId]);
-
-  useEffect(() => {
-    if (!isTranscribing) return;
-
-    const interval = setInterval(() => {
-      const { recordingNoteId: currentRecordingNoteId, segments: realtimeSegments } =
-        useMeetingRecordingStore.getState();
-      if (!currentRecordingNoteId || realtimeSegments.length === 0) return;
-      window.electronAPI.updateNote(currentRecordingNoteId, {
-        transcript: serializeTranscriptSegments(realtimeSegments),
-      });
-    }, 30_000);
-
-    return () => clearInterval(interval);
-  }, [isTranscribing]);
+  }, [
+    isActive,
+    meetingRecordingRequest,
+    activeNoteId,
+    activeNote,
+    onMeetingRecordingRequestHandled,
+  ]);
 
   const isActiveNoteRecording = isTranscribing && recordingNoteId === activeNote?.id;
 
@@ -767,6 +742,7 @@ export default function PersonalNotesView({
             <NoteEditor
               key={editorNote.id}
               note={editorNote}
+              isActive={isActive}
               onTitleChange={handleTitleChange}
               onContentChange={handleContentChange}
               isSaving={isSaving}

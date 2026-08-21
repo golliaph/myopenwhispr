@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { Mic, ArrowUp, Square, Loader2 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { formatMmSs } from "../../utils/formatDuration";
+import { elapsedRecordingSeconds } from "../../lib/recordingElapsed";
+import { useMeetingRecordingStore } from "../../stores/meetingRecordingStore";
 
 const BAR_COUNT = 5;
 
@@ -39,21 +41,17 @@ export default function NoteBottomBar({
   const [isExpanded, setIsExpanded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [elapsed, setElapsed] = useState(0);
-  const [wasRecording, setWasRecording] = useState(isRecording);
-
-  if (isRecording !== wasRecording) {
-    setWasRecording(isRecording);
-    if (!isRecording) setElapsed(0);
-  }
+  const recordingStartedAt = useMeetingRecordingStore((s) => s.recordingStartedAt);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     if (!isRecording) return;
-    const id = setInterval(() => setElapsed((s) => s + 1), 1000);
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(id);
   }, [isRecording]);
 
-  const elapsedLabel = formatMmSs(elapsed);
+  const elapsedLabel = formatMmSs(elapsedRecordingSeconds(recordingStartedAt, nowMs));
 
   const hasText = inputText.trim().length > 0;
 
