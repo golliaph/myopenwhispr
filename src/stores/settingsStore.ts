@@ -78,9 +78,13 @@ const TRANSCRIPTION_POLICY_CATALOG = {
 const MEETING_TRANSCRIPTION_POLICY_CATALOG = {
   // Self-hosted realtime is not implemented for Note Recording.
   modes: ["openwhispr", "providers", "local"] as const,
-  byokProviders: modelRegistryData.transcriptionProviders
-    .filter((provider) => provider.models.some((model) => model.streaming))
-    .map((provider) => provider.id),
+  byokProviders: [
+    ...modelRegistryData.transcriptionProviders
+      .filter((provider) => provider.models.some((model) => model.streaming))
+      .map((provider) => provider.id),
+    // Custom needs no streaming model: Note Recording batches it into clips.
+    "custom",
+  ],
 };
 
 const LLM_POLICY_CATALOG = {

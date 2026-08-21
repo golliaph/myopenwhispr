@@ -149,10 +149,44 @@ test("Corti keeps the meeting-specific connection settings", async () => {
   );
 });
 
-test("unknown and custom providers fail closed", async () => {
+test("custom routes through the batch chunk pipeline with the typed model and URL", async () => {
   const { resolveMeetingTranscriptionOptions } = await load();
 
-  for (const selectedProvider of ["custom", "groq", "", undefined]) {
+  assert.deepEqual(
+    resolveMeetingTranscriptionOptions({
+      ...baseOptions,
+      selectedProvider: "custom",
+      selectedModel: "  my-whisper  ",
+      selectedBaseUrl: " https://asr.example.com/v1 ",
+    }),
+    {
+      provider: "custom",
+      model: "my-whisper",
+      baseUrl: "https://asr.example.com/v1",
+      mode: "byok",
+      language: "en",
+    }
+  );
+});
+
+test("custom defaults the model when the field is empty", async () => {
+  const { resolveMeetingTranscriptionOptions } = await load();
+
+  const options = resolveMeetingTranscriptionOptions({
+    ...baseOptions,
+    selectedProvider: "custom",
+    selectedModel: "   ",
+    selectedBaseUrl: "http://127.0.0.1:8080/v1",
+  });
+  assert.equal(options.provider, "custom");
+  assert.equal(options.model, "whisper-1");
+  assert.equal(options.baseUrl, "http://127.0.0.1:8080/v1");
+});
+
+test("unknown and batch-only providers fail closed", async () => {
+  const { resolveMeetingTranscriptionOptions } = await load();
+
+  for (const selectedProvider of ["groq", "", undefined]) {
     assert.throws(
       () =>
         resolveMeetingTranscriptionOptions({

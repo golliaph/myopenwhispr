@@ -11,9 +11,12 @@ import type { InferenceMode } from "../../types/electron";
 import { useStartOnboarding } from "../../hooks/useStartOnboarding";
 import { getStreamingTranscriptionProviders } from "../../models/ModelRegistry";
 
-const MEETING_BYOK_PROVIDER_IDS = getStreamingTranscriptionProviders().map(
-  (provider) => provider.id
-);
+// Custom rides the batch chunk pipeline instead of a realtime client, so it is
+// selectable here even though it owns no streaming model in the registry.
+const MEETING_BYOK_PROVIDER_IDS = [
+  ...getStreamingTranscriptionProviders().map((provider) => provider.id),
+  "custom",
+];
 
 export function MeetingSpeakerDetectionRow() {
   const { t } = useTranslation();

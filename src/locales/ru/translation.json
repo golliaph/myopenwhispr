@@ -551,6 +551,7 @@
     "endpointUrl": "URL конечной точки",
     "azureHint": "Azure AI Foundry: укажите endpoint вашего ресурса (например, https://your-resource.cognitiveservices.azure.com) и задайте в поле «Model» точное имя вашего развёртывания.",
     "customProvider": "Пользовательский",
+    "customMeetingHint": "Запись заметок отправляет 5-секундные фрагменты на /audio/transcriptions, поэтому вашему endpoint нужен пакетный API, совместимый с OpenAI, а не потоковый realtime. Транскрипт появляется с задержкой в несколько секунд.",
     "fallback": {
       "whisperModelDescription": "Модель",
       "parakeetModelDescription": "Модель NVIDIA Parakeet"

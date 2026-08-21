@@ -530,6 +530,7 @@
     "endpointUrl": "URL do endpoint",
     "azureHint": "Azure AI Foundry: insira o endpoint do seu recurso (ex.: https://your-resource.cognitiveservices.azure.com) e defina Modelo com o nome exato da sua implantação.",
     "customProvider": "Personalizado",
+    "customMeetingHint": "A gravação de notas envia trechos de 5 segundos para /audio/transcriptions, então seu endpoint precisa da API em lote compatível com OpenAI, e não streaming em tempo real. As transcrições aparecem alguns segundos depois da conversa.",
     "fallback": {
       "whisperModelDescription": "Modelo",
       "parakeetModelDescription": "Modelo NVIDIA Parakeet"

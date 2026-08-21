@@ -144,6 +144,7 @@ const getMeetingTranscriptionOptions = () => {
     parakeetModel: resolved.parakeetModel,
     selectedProvider: resolved.cloudTranscriptionProvider,
     selectedModel: resolved.cloudTranscriptionModel,
+    selectedBaseUrl: resolved.cloudTranscriptionBaseUrl,
     byokProviders: getStreamingTranscriptionProviders(),
     managedProviders: useStreamingProvidersStore.getState().providers,
     cortiEnvironment: state.cortiEnvironment,

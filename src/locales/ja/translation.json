@@ -551,6 +551,7 @@
     "endpointUrl": "エンドポイント URL",
     "azureHint": "Azure AI Foundry: リソースのエンドポイント（例: https://your-resource.cognitiveservices.azure.com）を入力し、モデルにデプロイの正確な名前を設定してください。",
     "customProvider": "カスタム",
+    "customMeetingHint": "ノート録音は5秒ごとのクリップを /audio/transcriptions に送信するため、エンドポイントにはリアルタイム配信ではなく OpenAI 互換のバッチ API が必要です。文字起こしは会話から数秒遅れて表示されます。",
     "fallback": {
       "whisperModelDescription": "モデル",
       "parakeetModelDescription": "NVIDIA Parakeet モデル"

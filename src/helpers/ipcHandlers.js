@@ -104,6 +104,10 @@ const {
   getMeetingStreamingClient,
   getMeetingConnectionKey,
 } = require("./meetingStreamingProviders");
+const {
+  resolveCustomMeetingBatchRoute,
+  transcribeHttpBatchAudio,
+} = require("./httpBatchTranscription");
 
 // Meeting capture runs at 24 kHz (see meetingRecordingStore AudioContext); cloud
 // streaming providers must be told the true PCM rate or they misread the audio.
@@ -6257,6 +6261,7 @@ class IPCHandlers {
     let meetingLocalModel = null;
     let meetingLocalLanguage = null;
     let meetingLocalTranscribing = false;
+    let meetingHttpBatchRoute = null;
     let meetingPendingMicChunks = [];
     let meetingPendingMicFinals = [];
     let meetingPendingMicFinalTimer = null;
@@ -6650,7 +6655,19 @@ class IPCHandlers {
 
       try {
         let result;
-        if (meetingLocalProvider === "nvidia") {
+        if (meetingLocalProvider === "custom") {
+          result = await transcribeHttpBatchAudio({
+            endpoint: meetingHttpBatchRoute?.endpoint,
+            auth: meetingHttpBatchRoute?.auth,
+            apiKey: this.environmentManager.getCustomTranscriptionKey(),
+            model: meetingHttpBatchRoute?.model || meetingLocalModel,
+            language: meetingHttpBatchRoute?.language || meetingLocalLanguage,
+            buffer: wav,
+            fileName: "audio.wav",
+            contentType: "audio/wav",
+            fetchFn: proxyFetch,
+          });
+        } else if (meetingLocalProvider === "nvidia") {
           result = await this.parakeetManager.transcribeLocalParakeet(wav, {
             model: meetingLocalModel,
           });
@@ -6833,6 +6850,7 @@ class IPCHandlers {
       meetingLocalModel = null;
       meetingLocalLanguage = null;
       meetingLocalTranscribing = false;
+      meetingHttpBatchRoute = null;
       meetingPendingMicChunks = [];
       resetPendingMicFinals();
       meetingAecEnabled = false;
@@ -7104,7 +7122,18 @@ class IPCHandlers {
         return { success: false, error: `Unsupported provider: ${options.provider}` };
       }
 
-      if (options.provider === "local") {
+      if (options.provider === "local" || options.provider === "custom") {
+        if (options.provider === "custom") {
+          try {
+            await resolveCustomMeetingBatchRoute(options);
+            return { success: true };
+          } catch (error) {
+            debugLogger.error("Meeting custom transcription prepare error", {
+              error: error.message,
+            });
+            return toPolicyFailure(error);
+          }
+        }
         return { success: true };
       }
 
@@ -7222,10 +7251,17 @@ class IPCHandlers {
           };
         }
 
-        if (options.provider === "local") {
+        if (options.provider === "local" || options.provider === "custom") {
+          if (options.provider === "custom") {
+            meetingHttpBatchRoute = await resolveCustomMeetingBatchRoute(options);
+            meetingLocalProvider = "custom";
+            meetingLocalModel = options.model || meetingHttpBatchRoute.model || "whisper-1";
+          } else {
+            meetingHttpBatchRoute = null;
+            meetingLocalProvider = options.localProvider || "whisper";
+            meetingLocalModel = options.localModel || null;
+          }
           meetingLocalMode = true;
-          meetingLocalProvider = options.localProvider || "whisper";
-          meetingLocalModel = options.localModel || null;
           meetingLocalLanguage = options.language || null;
           meetingLocalWin = BrowserWindow.fromWebContents(event.sender);
           meetingLocalBuffers = { mic: [], system: [] };
@@ -7242,14 +7278,21 @@ class IPCHandlers {
             event,
             systemAudioMode,
             systemAudioStrategy,
-            "in local meeting mode"
+            options.provider === "custom" ? "in custom meeting mode" : "in local meeting mode"
           ));
 
-          debugLogger.debug("Meeting transcription started in local mode", {
-            provider: meetingLocalProvider,
-            systemAudioMode,
-            systemAudioStrategy,
-          });
+          debugLogger.debug(
+            options.provider === "custom"
+              ? "Meeting transcription started in custom batch mode"
+              : "Meeting transcription started in local mode",
+            {
+              provider: meetingLocalProvider,
+              model: meetingLocalModel,
+              endpoint: meetingHttpBatchRoute?.endpoint,
+              systemAudioMode,
+              systemAudioStrategy,
+            }
+          );
 
           return {
             success: true,

@@ -551,6 +551,7 @@
     "endpointUrl": "Endpoint URL",
     "azureHint": "Azure AI Foundry: enter your resource endpoint (e.g. https://your-resource.cognitiveservices.azure.com) and set Model to your exact deployment name.",
     "customProvider": "Custom",
+    "customMeetingHint": "Note recording sends 5-second clips to /audio/transcriptions, so your endpoint needs the OpenAI-compatible batch API, not realtime streaming. Transcripts appear a few seconds behind the conversation.",
     "fallback": {
       "whisperModelDescription": "Model",
       "parakeetModelDescription": "NVIDIA Parakeet Model"

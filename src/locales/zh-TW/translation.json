@@ -551,6 +551,7 @@
     "endpointUrl": "端點 URL",
     "azureHint": "Azure AI Foundry：輸入你的資源端點（例如 https://your-resource.cognitiveservices.azure.com），並將「模型」設定為你的確切部署名稱。",
     "customProvider": "自訂",
+    "customMeetingHint": "筆記錄音會把 5 秒的音訊片段送到 /audio/transcriptions，因此你的端點需要相容 OpenAI 的批次 API，而不是即時串流介面。轉錄結果會比對話延遲幾秒。",
     "fallback": {
       "whisperModelDescription": "模型",
       "parakeetModelDescription": "NVIDIA Parakeet 模型"
