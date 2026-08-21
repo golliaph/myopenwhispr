@@ -18,6 +18,7 @@ export interface CalendarEvent {
   is_all_day: number;
   status: string;
   hangout_link: string | null;
+  html_link: string | null;
   conference_data: string | null;
   organizer_email: string | null;
   attendees_count: number;

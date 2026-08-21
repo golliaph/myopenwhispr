@@ -61,6 +61,7 @@ test("_mapEvent maps a Graph event to the shared calendar_events shape", () => {
   assert.equal(mapped.start_time, "2026-07-20T17:00:00Z");
   assert.equal(mapped.status, "confirmed");
   assert.equal(mapped.hangout_link, "https://teams.microsoft.com/l/meetup-join/abc");
+  assert.equal(mapped.html_link, null);
   assert.equal(mapped.organizer_email, "organizer@example.com");
   assert.equal(mapped.attendees_count, 2);
 
@@ -98,5 +99,28 @@ test("_mapEvent falls back to a meeting link found in location or body text", ()
 
   assert.equal(mapped.status, "cancelled");
   assert.equal(mapped.hangout_link, "https://example.zoom.us/j/123456789");
+  assert.equal(mapped.html_link, null);
   assert.equal(mapped.attendees, null);
+});
+
+test("_mapEvent stores Telemost from the body and a Yandex Calendar page as html_link", () => {
+  const MicrosoftCalendarManager = loadManagerModule();
+  const manager = new MicrosoftCalendarManager({}, {});
+
+  const mapped = manager._mapEvent(
+    {
+      id: "evt-3",
+      subject: "Telemost sync",
+      start: { dateTime: "2026-07-21T09:00:00.0000000" },
+      end: { dateTime: "2026-07-21T10:00:00.0000000" },
+      isAllDay: false,
+      isCancelled: false,
+      location: { displayName: "https://calendar.360.yandex.ru/event?event_id=abc" },
+      bodyPreview: "Join: https://telemost.360.yandex.ru/j/12345678901234",
+    },
+    { id: "cal-1", account_email: "me@example.com" }
+  );
+
+  assert.equal(mapped.hangout_link, "https://telemost.360.yandex.ru/j/12345678901234");
+  assert.equal(mapped.html_link, "https://calendar.360.yandex.ru/event?event_id=abc");
 });
