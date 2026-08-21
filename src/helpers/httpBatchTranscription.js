@@ -2,9 +2,38 @@ const transcriptionProviderBaseUrls = () =>
   require("../models/modelRegistryData.json").transcriptionProviders;
 
 function httpBatchAuthHeaders(auth, apiKey) {
-  if (!apiKey) return {};
-  if (auth?.scheme === "azure-api-key") return { "api-key": apiKey };
-  return { Authorization: `Bearer ${apiKey}` };
+  const key = typeof apiKey === "string" ? apiKey.trim() : "";
+  if (!key) return {};
+  if (auth?.scheme === "azure-api-key") return { "api-key": key };
+  const token = key.replace(/^Bearer\s+/i, "");
+  return { Authorization: `Bearer ${token}` };
+}
+
+function buildMultipartBody(fileBuffer, fileName, contentType, fields = {}) {
+  const boundary = `----OpenWhispr${Date.now()}`;
+  const parts = [];
+
+  parts.push(
+    `--${boundary}\r\n` +
+      `Content-Disposition: form-data; name="file"; filename="${fileName}"\r\n` +
+      `Content-Type: ${contentType}\r\n\r\n`
+  );
+  parts.push(fileBuffer);
+  parts.push("\r\n");
+
+  for (const [name, value] of Object.entries(fields)) {
+    if (value != null && value !== "") {
+      parts.push(
+        `--${boundary}\r\n` +
+          `Content-Disposition: form-data; name="${name}"\r\n\r\n` +
+          `${value}\r\n`
+      );
+    }
+  }
+
+  parts.push(`--${boundary}--\r\n`);
+  const bodyParts = parts.map((p) => (typeof p === "string" ? Buffer.from(p) : p));
+  return { body: Buffer.concat(bodyParts), boundary };
 }
 
 async function resolveCustomMeetingBatchRoute(options = {}) {
@@ -52,15 +81,19 @@ async function transcribeHttpBatchAudio({
     throw new Error("Custom transcription endpoint is missing");
   }
 
-  const formData = new FormData();
-  formData.append("file", new Blob([buffer], { type: contentType }), fileName);
-  if (model) formData.append("model", model);
-  if (language) formData.append("language", language);
+  const fields = {};
+  if (model) fields.model = model;
+  if (language) fields.language = language;
+  const { body, boundary } = buildMultipartBody(buffer, fileName, contentType, fields);
+  const headers = {
+    "Content-Type": `multipart/form-data; boundary=${boundary}`,
+    ...httpBatchAuthHeaders(auth, apiKey),
+  };
 
   const response = await fetchFn(endpoint, {
     method: "POST",
-    headers: httpBatchAuthHeaders(auth, apiKey),
-    body: formData,
+    headers,
+    body,
   });
   if (!response.ok) {
     const errorText = await response.text();
@@ -73,6 +106,7 @@ async function transcribeHttpBatchAudio({
 
 module.exports = {
   httpBatchAuthHeaders,
+  buildMultipartBody,
   resolveCustomMeetingBatchRoute,
   transcribeHttpBatchAudio,
 };
