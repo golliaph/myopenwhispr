@@ -854,6 +854,7 @@
     "noMoreMeetings": "No more meetings today",
     "now": "Now",
     "join": "Join",
+    "openEvent": "Open event",
     "untitledEvent": "Untitled Event",
     "systemAudioRequired": "System Audio permission is needed to capture other participants' audio.",
     "openSettings": "Open System Settings",

@@ -8,7 +8,11 @@ import { formatUpcomingDateGroup } from "../utils/dateFormatting";
 import { useSystemAudioPermission } from "../hooks/useSystemAudioPermission";
 import { useSettingsStore } from "../stores/settingsStore";
 import { canManageSystemAudioInApp } from "../utils/systemAudioAccess";
-import { getMeetingJoinUrl } from "../helpers/meetingJoinUrl";
+import {
+  getCalendarEventUrl,
+  getMeetingJoinUrl,
+  isTelemostJoinUrl,
+} from "../helpers/meetingJoinUrl";
 
 interface UpcomingMeetingsProps {
   events: CalendarEvent[];
@@ -144,73 +148,91 @@ export default function UpcomingMeetings({ events, isLoading }: UpcomingMeetings
               <div className="space-y-1.5">
                 {group.items.map((event) => {
                   const joinUrl = getMeetingJoinUrl(event);
+                  const calendarUrl = getCalendarEventUrl(event);
+                  const isTelemost = isTelemostJoinUrl(joinUrl);
+                  const showCalendarIcon = isTelemost && Boolean(calendarUrl);
                   const isNow = isHappeningNow(event);
                   const isHovered = hoveredEventId === event.id;
 
                   return (
                     <div
                       key={event.id}
-                      className="group rounded-md border border-border/40 dark:border-border-subtle/60 bg-card/50 dark:bg-surface-2/60 px-3 py-2.5 transition-colors duration-150 hover:bg-muted/30 dark:hover:bg-surface-2/80"
+                      className="group rounded-md border border-border/40 dark:border-border-subtle/60 bg-card/50 dark:bg-surface-2/60 overflow-hidden transition-colors duration-150 hover:bg-muted/30 dark:hover:bg-surface-2/80"
                       onMouseEnter={() => setHoveredEventId(event.id)}
                       onMouseLeave={() => setHoveredEventId(null)}
                     >
-                      <div className="flex items-start gap-2.5">
-                        {/* Time / Now indicator */}
-                        <div className="shrink-0 pt-0.5">
-                          {isNow ? (
-                            <div className="flex items-center gap-1.5">
-                              <span className="relative flex h-1.5 w-1.5">
-                                <span className="absolute inline-flex h-full w-full animate-pulse rounded-full bg-green-500 opacity-75" />
-                                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-green-500" />
+                      {isTelemost && <div className="h-0.5 bg-[#00C853]" aria-hidden />}
+                      <div className="px-3 py-2.5">
+                        <div className="flex items-start gap-2.5">
+                          {/* Time / Now indicator */}
+                          <div className="shrink-0 pt-0.5">
+                            {isNow ? (
+                              <div className="flex items-center gap-1.5">
+                                <span className="relative flex h-1.5 w-1.5">
+                                  <span className="absolute inline-flex h-full w-full animate-pulse rounded-full bg-green-500 opacity-75" />
+                                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-green-500" />
+                                </span>
+                                <span className="text-[11px] font-medium text-green-600 dark:text-green-400 tabular-nums">
+                                  {t("upcoming.now")}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground tabular-nums">
+                                {formatTimeRange(event.start_time, event.end_time)}
                               </span>
-                              <span className="text-[11px] font-medium text-green-600 dark:text-green-400 tabular-nums">
-                                {t("upcoming.now")}
-                              </span>
+                            )}
+                          </div>
+
+                          {/* Spacer to push action buttons right */}
+                          <div className="flex-1" />
+
+                          {(showCalendarIcon || joinUrl) && (
+                            <div
+                              className={cn(
+                                "shrink-0 flex items-center gap-0.5 transition-opacity duration-150",
+                                isHovered ? "opacity-100" : "opacity-0"
+                              )}
+                            >
+                              {showCalendarIcon && calendarUrl && (
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={() => openJoinUrl(calendarUrl)}
+                                  title={t("upcoming.openEvent")}
+                                  className="h-6 w-6 rounded-sm text-muted-foreground hover:text-foreground hover:bg-foreground/10"
+                                >
+                                  <Calendar size={12} />
+                                </Button>
+                              )}
+                              {joinUrl && (
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    openJoinUrl(joinUrl);
+                                    window.electronAPI?.joinCalendarMeeting?.(event.id);
+                                  }}
+                                  title={t("upcoming.join")}
+                                  className="h-6 w-6 rounded-sm text-muted-foreground hover:text-foreground hover:bg-foreground/10"
+                                >
+                                  <Video size={12} />
+                                </Button>
+                              )}
                             </div>
-                          ) : (
-                            <span className="text-[11px] text-muted-foreground tabular-nums">
-                              {formatTimeRange(event.start_time, event.end_time)}
-                            </span>
                           )}
                         </div>
 
-                        {/* Spacer to push join button right */}
-                        <div className="flex-1" />
-
-                        {/* Join button (on hover) */}
-                        {joinUrl && (
-                          <div
-                            className={cn(
-                              "shrink-0 transition-opacity duration-150",
-                              isHovered ? "opacity-100" : "opacity-0"
-                            )}
-                          >
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              onClick={() => {
-                                openJoinUrl(joinUrl);
-                                window.electronAPI?.joinCalendarMeeting?.(event.id);
-                              }}
-                              title={t("upcoming.join")}
-                              className="h-6 w-6 rounded-sm text-muted-foreground hover:text-foreground hover:bg-foreground/10"
-                            >
-                              <Video size={12} />
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Title + attendees */}
-                      <div className="mt-1 flex items-baseline gap-1.5">
-                        <p className="flex-1 min-w-0 text-foreground text-sm leading-snug line-clamp-2">
-                          {event.summary || t("upcoming.untitledEvent")}
-                        </p>
-                        {event.attendees_count > 1 && (
-                          <span className="shrink-0 text-[11px] text-muted-foreground/70 tabular-nums">
-                            +{event.attendees_count - 1}
-                          </span>
-                        )}
+                        {/* Title + attendees */}
+                        <div className="mt-1 flex items-baseline gap-1.5">
+                          <p className="flex-1 min-w-0 text-foreground text-sm leading-snug line-clamp-2">
+                            {event.summary || t("upcoming.untitledEvent")}
+                          </p>
+                          {event.attendees_count > 1 && (
+                            <span className="shrink-0 text-[11px] text-muted-foreground/70 tabular-nums">
+                              +{event.attendees_count - 1}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );

@@ -854,6 +854,7 @@
     "noMoreMeetings": "Keine weiteren Meetings heute",
     "now": "Jetzt",
     "join": "Beitreten",
+    "openEvent": "Ereignis öffnen",
     "untitledEvent": "Unbenanntes Ereignis",
     "systemAudioRequired": "Die Systemaudio-Berechtigung wird benötigt, um den Ton anderer Teilnehmer aufzunehmen.",
     "openSettings": "Systemeinstellungen öffnen",

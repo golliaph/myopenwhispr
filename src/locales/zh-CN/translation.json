@@ -3224,6 +3224,7 @@
     "noMoreMeetings": "今天没有更多会议了",
     "now": "进行中",
     "join": "加入",
+    "openEvent": "打开日程",
     "untitledEvent": "无标题事件",
     "systemAudioRequired": "需要系统音频权限来录制其他参与者的音频。",
     "openSettings": "打开系统设置",

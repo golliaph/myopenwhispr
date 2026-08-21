@@ -2,7 +2,11 @@ const { net } = require("electron");
 const debugLogger = require("./debugLogger");
 const MicrosoftCalendarOAuth = require("./microsoftCalendarOAuth");
 const CalendarSyncInterval = require("./calendarSyncInterval");
-const { extractMeetingUrl } = require("./meetingJoinUrl");
+const {
+  extractMeetingUrl,
+  extractYandexCalendarEventUrl,
+  isTelemostJoinUrl,
+} = require("./meetingJoinUrl");
 const { broadcastToWindows } = require("./windowBroadcast");
 
 const GRAPH_API_BASE = "https://graph.microsoft.com/v1.0";
@@ -237,6 +241,9 @@ class MicrosoftCalendarManager {
   _mapEvent(item, calendar) {
     const attendees = item.attendees || [];
     const accountEmail = (calendar.account_email || "").toLowerCase();
+    const urlCandidates = [item.location?.displayName, item.bodyPreview];
+    const hangout_link =
+      item.onlineMeeting?.joinUrl || item.onlineMeetingUrl || extractMeetingUrl(urlCandidates);
     return {
       id: item.id,
       calendar_id: calendar.id,
@@ -248,10 +255,10 @@ class MicrosoftCalendarManager {
       // showAs is deliberately ignored: unaccepted invitations arrive as
       // showAs=tentative and must still surface (Google keeps them confirmed).
       status: item.isCancelled ? "cancelled" : "confirmed",
-      hangout_link:
-        item.onlineMeeting?.joinUrl ||
-        item.onlineMeetingUrl ||
-        extractMeetingUrl([item.location?.displayName, item.bodyPreview]),
+      hangout_link,
+      html_link: isTelemostJoinUrl(hangout_link)
+        ? extractYandexCalendarEventUrl(urlCandidates)
+        : null,
       conference_data: null,
       organizer_email: item.organizer?.emailAddress?.address || null,
       attendees_count: attendees.length,

@@ -3272,6 +3272,7 @@
     "noMoreMeetings": "No hay más reuniones hoy",
     "now": "Ahora",
     "join": "Unirse",
+    "openEvent": "Abrir evento",
     "untitledEvent": "Evento sin título",
     "systemAudioRequired": "Se necesita el permiso de Audio del Sistema para capturar el audio de otros participantes.",
     "openSettings": "Abrir Ajustes del Sistema",
